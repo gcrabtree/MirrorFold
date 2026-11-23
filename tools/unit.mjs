@@ -1610,5 +1610,30 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
   H.hyReset(); expect("the Hyperbolic world begins with the camera in the open, and its distance is the module's", hw.curved && hw.de(0, 0, 0, 0) > 0.15 && hw.de(0.1, 0.2, 0, 0.5) === H.hyD(0.1, 0.2, 0, 0.5));
 }
 
+// ---- the garden: a plant from storage or a link is a stranger's text, and growth is slow and never goes back
+{
+  const { __dbg: gd } = await import("../js/garden.js"), ids = ["julia", "lattice"], now = 1800000000;
+  const good = { w: "julia", p: [0.1, -0.25, 0.5], r: 0.03, s: 12345, t: now - 3600 };
+  expect("a whole plant comes through the cleaner as it is", JSON.stringify(gd.gdOne(good, ids, now)) === JSON.stringify(good));
+  const bad = [null, 7, "julia", [], { ...good, w: "nowhere" }, { ...good, w: 5 }, { ...good, w: "<img src=x>" }, { ...good, p: [0.1, 0.2] }, { ...good, p: [0.1, 0.2, 0.7] }, { ...good, p: [0.1, NaN, 0] }, { ...good, p: ["0", 0, 0] }, { ...good, p: "abc" },
+    { ...good, r: 0 }, { ...good, r: 5 }, { ...good, r: "big" }, { ...good, s: -1 }, { ...good, s: 1.5 }, { ...good, s: gd.GD_SEEDS }, { ...good, s: "9" }, { ...good, t: 5 }, { ...good, t: now + 2 * 86400 }, { ...good, t: Infinity }];
+  expect("a plant with a world the app has not, a place outside the repeat, a size or seed out of range, or a time before 2020 or after tomorrow is dropped", bad.every(b => gd.gdOne(b, ids, now) === null), String(bad.findIndex(b => gd.gdOne(b, ids, now) !== null)));
+  const many = []; for (let i = 0; i < 300; i++) many.push(i % 3 ? { ...good, s: i } : { junk: i });
+  expect("stored plants: what is whole is kept, GD_MAX at most, and anything that is not a list gives none", gd.gdClean(many, ids, now).length === gd.GD_MAX && gd.gdClean("x", ids, now).length === 0 && gd.gdClean({ length: 3 }, ids, now).length === 0 && gd.gdClean([good, { ...good, w: "x" }], ids, now).length === 1);
+  const text = gd.gdText(good), back = gd.gdRead(text, ids, now);
+  expect("a seed's link gives the same flower in the same place, planted at the moment it is read", /^[a-z0-9.\-]+$/.test(text) && back && back.w === good.w && back.s === good.s && back.r === good.r && back.p.every((v, i) => Math.abs(v - good.p[i]) < 1e-5) && back.t === now, text);
+  const junk = ["", "julia", "julia.1.2.3.4", "nowhere.9ix.10000.-25000.50000.3000", "julia.9ix.10000.-25000.90000.3000", "julia.9ix.10000.-25000.50000.99999", "julia.zzzzz.1.1.1.3000", "julia.9ix.1e3.1.1.3000", "JULIA.9ix.1.1.1.3000", "julia.9ix.1.1.1.3000<script>", "julia.9ix.1.1.1.3000.7", null, 5, {}];
+  expect("a link that is not a seed, or names a world the app has not, or a place or size out of range, is refused", junk.every(j => gd.gdRead(j, ids, now) === null), String(junk.findIndex(j => gd.gdRead(j, ids, now) !== null)));
+  let up = true, was = 0; for (let a = 0; a < 6 * 86400; a += 97) { const v = gd.gdGrow(a); if (v < was || v > 1) up = false; was = v; }
+  expect("a plant is nothing when planted, a quarter grown within a minute or so, full after GD_DAYS days and never smaller than it was", gd.gdGrow(0) === 0 && gd.gdGrow(-5) === 0 && gd.gdGrow(gd.GD_SPROUT) > 0.2 && gd.gdGrow(gd.GD_SPROUT) < 0.3 && gd.gdGrow(gd.GD_DAYS * 86400) === 1 && Math.abs(gd.gdGrow(2.5 * 86400) - 0.625) < 0.01 && up);
+  const per = [2, 4, 6], list = [{ ...good, p: [0.45, 0, 0] }, { ...good, p: [0, 0.1, 0] }, { ...good, w: "lattice", p: [-0.45, 0, 0] }, { ...good, p: [0, 0, 0.4] }], near = gd.gdNear(list, "julia", [-0.45, 0, 0], per);
+  expect("the nearest plants are those of the world in use, measured to the nearest copy across the repeat", near.length === 3 && near[0] === list[0] && Math.abs(gd.gdFar(list[0], [-0.45, 0, 0], per) - 0.2) < 1e-9 && near[1] === list[1]);
+  const looks = new Set(); let fits = true; for (let s = 0; s < 3000; s += 7) { const L = gd.gdLook(s); looks.add(L.n); if (L.n < 5 || L.n > 13 || L.hue < 0 || L.hue >= 1 || L.turn < 0 || L.turn > 6.2832) fits = false; }
+  expect("a seed's number gives five to thirteen petals, a colour and a turn", fits && looks.size === 9);
+  const { fragSource } = await import("../js/shaders.js"), { WORLDS } = await import("../js/worlds.js");
+  expect("the scene shader draws as many plants as the garden hands it (GD_SHOW)", (fragSource(WORLDS[0]).match(/col\+=plant\(/g) || []).length === gd.GD_SHOW && fragSource(WORLDS[0]).indexOf("uniform vec4 uGd[" + gd.GD_SHOW + "]") > 0);
+  expect("a world whose places do not keep cannot be planted in", !gd.gdMay(WORLDS.find(w => w.id === "hyperbolic")) && !gd.gdMay(WORLDS.find(w => w.id === "julia")) && !gd.gdMay(WORLDS.find(w => w.id === "fabric")) && !gd.gdMay(WORLDS.find(w => w.id === "mzoom")) && gd.gdMay(WORLDS.find(w => w.id === "lattice")) && gd.gdMay(WORLDS.find(w => w.id === "nebula")));
+}
+
 console.log(failed ? failed + " failed" : "all passed");
 process.exit(failed ? 1 : 0);

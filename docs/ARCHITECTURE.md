@@ -79,6 +79,7 @@ Several design decisions were forced by the artifact sandbox and are no longer c
 | `js/song.js` | The song shapes the world: `makeSongTracker` (how full the music is, and drops), `denseSide`, `songAim`, `morphSteer`. Free of the page |
 | `js/songform.js` | Song memory's ear: `makeSongForm` tells a song's passages apart and knows one that returns; `form`, what it says of the app's own sound. Free of the page |
 | `js/flits.js` | The sprites: `stepFlits`, `flitFade`, `flitAim`, the Sprites switch |
+| `js/garden.js` | The garden: the plants (`garden`), their cleaner (`gdClean`, `gdOne`), a seed's link (`gdText`, `gdRead`), growth (`gdGrow`) and `stepGarden`, which fills `gdU` and `gdS` for the shader |
 | `js/midi.js` | Knobs: a MIDI controller's knobs and pads |
 | `js/spots.js` | Share spots: `encodeSpot`, `applySpot`, `fromHash` |
 | `js/input.js` | Pointer, wheel and keyboard handlers, gestures, the fading controls |
@@ -446,6 +447,20 @@ It is a Journey category (`inside`, keep by default), one of `FL_KINDS` and `TG_
 **What cannot be had there**, each refused where it is asked for: a doorway (`doorWorld`), a recorded flight or a camera take in a score (the recording ends where the world begins, and a played one does not move the camera there), a loop (`lapBar`), inside out (`inShell`), friends' markers (`stepTogether`: every guest's camera is at the middle of its own ball), and Song memory's return to a place. A share link's place means nothing there: the world begins afresh (`hyReset`, from `placeCam`). Hold still starts again whenever `fr.hyp` is set, since the camera's own place never changes.
 
 **Tested.** `tools/unit.mjs`: the cubes' numbers (two walls at a fifth of a turn, a corner on three walls); every place to the ball's edge mirrored home within the turns allowed; the distance never steeper than 1 in the ball; no number that is not one at or beyond the edge; over a flight of 4000 steps the matrix stays true to 1e-9, the camera is mirrored home and never far, and a carried mark keeps its place among the cubes; an impossible jump is held. Renders after flights of 25 and 60 seconds were looked at, with the grain, tiles and cells surfaces, the orb and the sprites. Not tested: any real chip (the fold is up to ten rounds a step; it is not marked `heavy`), the VR viewer, and how the two eyes' rays, which start a little off the middle, sit with each other at a distance.
+
+### The garden
+
+`js/garden.js`, `plant` in `js/shaders.js`. A plant is `{w, p, r, s, t}`: a world's id; a place as parts of the world's repeat, each between -0.5 and 0.5 (so it does not depend on the morph where the repeat does, and stands in every copy of the world); a size as a part of the shortest repeat (`GD_RMIN` 0.002 to `GD_RMAX` 0.1); a whole number under `GD_SEEDS` (2^20); and the second it was planted. `garden` holds up to `GD_MAX` (24), in `localStorage["mirrorfold-garden"]`.
+
+**A stranger's text.** What is read from storage goes through `gdClean`, and a link's text (`#seed=world.seed.x.y.z.size`, the seed in base 36 and the rest as whole hundred-thousandths) through `gdRead`; both end in `gdOne`, which gives a plant only if the id is one of the app's own worlds that can be planted in (`gdMay`) and every number is a number in its range, and otherwise nothing. A plant from a link is planted at the moment it is read. Nothing of a plant is ever shown as text or used as an address: the world's name in a message is the app's own.
+
+**Planting** (`plantHere`) puts the seed 0.8 of the distance to the nearest surface ahead of the camera, which is in the open because the distance says so, and sizes it by that distance. Not within 0.02 of a surface, and not in a world whose places do not keep: a zoom, a pack world, the Fabric, the curved world, or one that takes a packing (`packs`), whose copies the packing moves.
+
+**Growth** (`gdGrow`): a quarter in the first `GD_SPROUT` (40) seconds, so that planting shows at once, and the rest evenly over `GD_DAYS` (5) days. It is reckoned to the real time, `Date.now()`, which is the one thing in a frame that is: so `stepGarden` holds that time still under Hold still, while a loop is flown and while a film is made, where the picture must not change by itself.
+
+**Drawing.** `stepGarden`, a step of `frame()` after the sprites', finds the plants of the world in use nearest the camera across the repeat (`gdNear`), and hands the first `GD_SHOW` (3) to the scene shader: `uGd` (the place of the nearest copy, and the size, which swells a tenth on the beat) and `uGdS` (growth, petals, colour, turn; the last three from the seed by `gdLook`). `plant` draws each as a flat picture facing the camera, worked out from the ray (`ro`, `rd`), so the lens blur and both eyes of the VR viewer see it in its place: two rings of petals that open with growth, a head, and up to 34 seeds on it set at the golden angle, one for each 34th of its growth, with a faint light round it to find it by. It is seen only if nothing is in front of its middle, as a sprite is, its edges are as soft as a dot of the screen is wide, and it fades out as the camera comes within two and a half of its sizes, so that flying through one does not fill the picture with light. Like the orb and the sprites it lives in one world, so the pass for the world beyond a doorway is given none.
+
+**Not done.** A guest does not see the host's plants. A plant planted at one morph can be inside a shape at another, where it does not show. The world changes shape, the plant does not move. Tested: the cleaner and the link with broken examples, growth, nearness across the repeat, and that the shader's count is `GD_SHOW` (`tools/unit.mjs`); a render of plants at four ages was looked at.
 
 ### The light wave
 

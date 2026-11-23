@@ -31,6 +31,7 @@ import { stereo, vrEye, vrEyeStep, vrLens } from "./vr.js";
 import { tr } from "./warp.js";
 import { zoomUniforms } from "./zoom.js";
 import { hyUniform } from "./hyper.js";
+import { gdS, gdU } from "./garden.js";
 export const camArr=new Float32Array(9); /* the camera's three directions, as the shaders take them */
 const camWas=new Float32Array([1,0,0,0,1,0,0,0,1]),turnArr=new Float32Array(9); /* the camera's three directions last frame, and this frame's turn from them */
 const none32=new Float32Array(32); /* nothing, for the sprites and friends of a world they are not in */
@@ -61,6 +62,7 @@ function worldPass(w,T,pos,per,fr,fovNow,L,bt,mp,hp,landOver,door,clip,turn,sc){
   gl.uniform1f(U.uBeat,bt);gl.uniform1f(U.uMid,mp);gl.uniform1f(U.uHi,hp);
   setPal(U);
   videoUniforms(U,T.w,T.h,!stereo,per);
+  gl.uniform4fv(U.uGd,live?gdU:none32.subarray(0,gdU.length));gl.uniform4fv(U.uGdS,gdS); /* the garden's plants (js/garden.js): they live in one world, so the world beyond a doorway has none */
   gl.uniform4fv(U.uFl,live?flitU:none32);gl.uniform1fv(U.uFlA,flitA);gl.uniform4fv(U.uPe,live?peerU:none32.subarray(0,peerU.length));
   gl.uniform4fv(U.uRb,live?rbU:rbNone);gl.uniform1f(U.uRbW,live?rbW:0);
   gl.uniform3f(U.uLens,lens[0]*sc,lens[1]*sc,lens[2]*sc);

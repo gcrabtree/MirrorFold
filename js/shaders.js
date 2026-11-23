@@ -71,6 +71,36 @@ export function fragSource(w){
 "  float R2=o.w*o.w;float d2=max(dot(oc,oc)-tc*tc,0.0);",
 "  return pal(uHue+hue)*((1.0-smoothstep(R2*0.5,R2,d2))*0.95+exp(-d2/(R2*6.0))*0.25)*a;",
 "}",
+/* A plant of the garden (js/garden.js): a flower of light at o.xyz of size o.w, flat and facing the camera, seen along
+   the ray if nothing is in front of it. s is how grown it is (0 to 1), how many petals, its colour as a part of the
+   palette, and how it is turned. A seed is a dot; it opens two rings of petals as it grows, and the seeds on its head
+   come one at a time, set as a sunflower's are. There are three (GD_SHOW; a test holds the two equal). It sways with
+   the scene's clock, so Hold still stops it. */
+"uniform vec4 uGd[3];uniform vec4 uGdS[3];",
+"vec3 plant(vec4 o,vec4 s,vec3 ro,vec3 rd,float tmax){",
+"  vec3 oc=o.xyz-ro;float tc=dot(oc,rd);",
+"  if(tc<=0.0||tc>=tmax)return vec3(0.0);",
+"  vec3 e=rd*tc-oc;vec2 q=vec2(dot(e,uCam[0]),dot(e,uCam[1]))/o.w;float r=length(q);",
+"  if(r>1.8)return vec3(0.0);",
+"  float g=s.x;float open=smoothstep(0.2,1.0,g);float n=s.y;",
+"  float a=atan(q.y,q.x)+s.w+0.12*sin(0.3*uTime+s.w);q=r*vec2(cos(a),sin(a));",
+"  float w=max(0.03,1.5*uPix*tc/o.w);", /* an edge is as soft as a dot of the screen is wide, so a far plant does not sparkle */
+"  float l1=(0.3+0.7*open)*(0.42+0.58*pow(abs(cos(0.5*n*a)),0.7));float p1=(1.0-smoothstep(l1-w,l1,r))*open;",
+"  float l2=(0.22+0.4*open)*(0.45+0.55*pow(abs(sin(0.5*n*a)),0.7));float p2=(1.0-smoothstep(l2-w,l2,r))*open;",
+"  float hd=0.1+0.14*g;float head=1.0-smoothstep(hd-w,hd,r);",
+"  float sd=0.0;float k=0.006*hd*hd+w*w*0.05;",
+"  if(r<hd)for(int i=0;i<34;i++){",
+"    float fi=float(i);if(fi>34.0*g)break;",
+"    float sr=0.88*hd*sqrt((fi+0.5)/34.5);float sa=2.3999632*fi;vec2 c=q-sr*vec2(cos(sa),sin(sa));",
+"    sd=max(sd,1.0-smoothstep(0.35*k,k,dot(c,c)));",
+"  }",
+"  vec3 c1=pal(uHue+s.z+0.1*r),c2=pal(uHue+s.z+0.22),ch=pal(uHue+s.z+0.5);",
+"  vec3 col=c1*p1*(0.55+0.45*r/max(l1,0.01))*0.8;",
+"  col=mix(col,c2*0.95,p2*0.8);",
+"  col=mix(col,ch*0.35,head);col+=pal(uHue+s.z+0.62)*sd*head*0.9;",
+"  col+=c1*exp(-3.0*r*r)*(0.1+0.14*g);", /* a faint light round it, to find it by */
+"  return col*0.6*smoothstep(0.5,2.5,tc/o.w);", /* it fades as the camera comes right up to it, so that flying through one does not fill the picture with light */
+"}",
 /* Someone flying with you (js/together.js): a ring of light with a dot at its middle and a faint halo, at o.xyz and of
    size o.w, in the palette's colour at hue, seen along the ray if nothing is in front of it. There are three (TG_MAX;
    a test holds the two equal). */
@@ -365,6 +395,9 @@ export function fragSource(w){
 "#ifndef FLAT",
 "  if(uOrb.w>0.0)col+=ball(uOrb,ro,rd,tmax,0.15)*(0.85+0.15*sin(uTime*2.5));",
 "  if(uSpark.w>0.0)col+=ball(uSpark,ro,rd,tmax,0.6);", /* the thrown light, in another of the palette's colours */
+"  if(uGd[0].w>0.0)col+=plant(uGd[0],uGdS[0],ro,rd,tmax);",
+"  if(uGd[1].w>0.0)col+=plant(uGd[1],uGdS[1],ro,rd,tmax);",
+"  if(uGd[2].w>0.0)col+=plant(uGd[2],uGdS[2],ro,rd,tmax);",
 "  if(uFl[0].w>0.0)col+=flit(uFl[0],uFlA[0],ro,rd,tmax,0.30);",
 "  if(uFl[1].w>0.0)col+=flit(uFl[1],uFlA[1],ro,rd,tmax,0.47);",
 "  if(uFl[2].w>0.0)col+=flit(uFl[2],uFlA[2],ro,rd,tmax,0.64);",

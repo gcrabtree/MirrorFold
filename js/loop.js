@@ -13,6 +13,7 @@ import { flightClock, flightFrame } from "./flightplay.js";
 import { filming } from "./film.js";
 import { xrOn } from "./xr.js";
 import { stepFlits } from "./flits.js";
+import { stepGarden } from "./garden.js";
 import { scoreClock, scoreFrame, scoreMorph } from "./scoreplay.js";
 import { studioFrame } from "./studio.js";
 import { wakeHud } from "./input.js";
@@ -138,6 +139,7 @@ export function frame(now){
   stepOrb(notes);
   sparkFrame(notes);stepSpark(notes);
   stepFlits(notes);
+  stepGarden(notes); /* which of the garden's plants are near, and how grown */
   stepTogether(notes); /* flying together: say where this camera is, and place the others */
   stepLightWave(notes); /* the bands of light that run outward on the beat (js/lightwave.js) */
   stepRibbons(notes); /* the lines of light left behind the camera and behind friends (js/ribbons.js) */
