@@ -13,7 +13,7 @@
 >
 > Mirrorfold is designed to avoid strobing, but it has **not** been tested or certified against any photosensitivity standard, and no setting makes it safe for everyone. It is not a medical device and nothing here is medical advice. It is provided "as is", without warranty of any kind, and you use it entirely at your own risk; see the [licence](LICENSE).
 
-Fly through endless fractal worlds in your browser. Forty-two worlds, kaleidoscope mirrors, feedback trails, filters, overlays, and an autopilot that reacts to music.
+Fly through endless fractal worlds in your browser. Forty-three worlds, kaleidoscope mirrors, feedback trails, filters, overlays, and an autopilot that reacts to music.
 
 This project is inspired in part by the music visualizers from decades past… from Winamp plugins to the standalone visualizer MilkDrop. This has a familiar feel when in Journey mode (an autopilot that flies through the procedurally generated 3D worlds) while listening to music. 
 
@@ -31,7 +31,7 @@ Relax, unwind, and enjoy!
 
 **Try it: https://gcrabtree.github.io/MirrorFold/**
 
-![Contact sheet of all 42 worlds](docs/worlds.jpg)
+![Contact sheet of all 43 worlds](docs/worlds.jpg)
 
 The app is one page, one stylesheet and a folder of JavaScript modules. There is no build step and no JavaScript dependency. It uses WebGL 1, so it runs in any current browser on a phone or a desktop.
 
@@ -60,7 +60,7 @@ It is a small download: about 435 KB to start (the page, the stylesheet and the 
 
 ## What it does
 
-- **42 worlds.** Thirty-six are solid surfaces: twenty-two fractals, and fourteen that are things and places (Cell, the inside of a living cell; Biomech, Seer, Net and Fabric; and Clockwork, Library, Stairs, Causeway, Dyson, Ferro, Meadow, Sunflowers and Cortex: see below); four (Nebula, Aurora, Lanterns and Galaxies) are glowing volumes; two (Mandelbrot zoom and Julia zoom) are flat pictures seen from above that zoom in and out. Every world you fly through repeats forever in all directions.
+- **43 worlds.** Thirty-seven are solid surfaces: twenty-three fractals, and fourteen that are things and places (Cell, the inside of a living cell; Biomech, Seer, Net and Fabric; and Clockwork, Library, Stairs, Causeway, Dyson, Ferro, Meadow, Sunflowers and Cortex: see below); four (Nebula, Aurora, Lanterns and Galaxies) are glowing volumes; two (Mandelbrot zoom and Julia zoom) are flat pictures seen from above that zoom in and out. Every world you fly through repeats forever in all directions.
 - **Nine worlds that are things and places**, with the **Curiosities** journey template, which flies through eight of them in turn:
   - **Clockwork**: layers of gears in mesh, each turning against its neighbours on axles that run through every layer. They turn steadily while Morph is on, faster when the middle of the music is loud, and never backward. Between every four axles a shaft is open through all the layers, to fly down.
   - **Library**: a library without end, after Borges. Square rooms one above another, an open shaft through the middle of every floor, a doorway in every wall, and every wall shelved on both sides with books, each of its own height, depth and colour. The morph opens the doorways and shafts wider and slides every book out from the wall and back, so with music the shelves move.
@@ -106,7 +106,9 @@ It is a small download: about 435 KB to start (the page, the stylesheet and the 
 - **A light to throw**, which bounces off the surfaces of the world.
 - **VR viewer** mode for a phone in a Cardboard-style holder: a picture for each eye, and you look around by turning your head.
 
-The worlds, in menu order: Lattice, Sponge, Halls, Box, Citadel, Coral, Bulbs, Shards, Crystal, Julia, Web, Temple, Nebula, Fortress, Hive, Gates, Aurora, Mandelbrot, Tangle, Foam, Thicket, Kleinian, Pyrite, Lanterns, Cell, Biomech, Seer, Net, Fabric, Clockwork, Bismuth, Library, Stairs, Causeway, Dyson, Ferro, Meadow, Sunflowers, Galaxies, Cortex, Mandelbrot zoom, Julia zoom.
+The worlds, in menu order: Lattice, Sponge, Halls, Box, Citadel, Coral, Bulbs, Shards, Crystal, Julia, Web, Temple, Nebula, Fortress, Hive, Gates, Aurora, Mandelbrot, Tangle, Foam, Thicket, Kleinian, Pyrite, Lanterns, Cell, Biomech, Seer, Net, Fabric, Clockwork, Bismuth, Library, Stairs, Causeway, Dyson, Ferro, Meadow, Sunflowers, Tesseract, Galaxies, Cortex, Mandelbrot zoom, Julia zoom.
+
+**Tesseract** is a sponge of four dimensions, of which you see one flat cut: the Sponge's rule with a fourth direction, cut across its long diagonal, so that the square holes become three-sided and six-sided ones. The morph is travel along the fourth direction, so shapes come out of nothing, grow, join, part and go as it moves, and the same place is never the same room for long. Its walls move through space, so the camera is moved clear of any that comes to it: you may feel yourself carried.
 
 Six of the fractals: **Tangle** is pipes that never end, **Foam** is a frame pitted with round holes, **Thicket** is branching trees, **Kleinian** is a hall of lace columns between a floor and a ceiling, **Pyrite** is cubes with smaller cubes on their corners, and **Lanterns** is soft lights hanging in the dark.
 
@@ -581,7 +583,7 @@ Sound goes through one Web Audio analyser. Three bands each keep a level and a s
 | `js/` | The app, as about 80 modules; the architecture document lists what each holds |
 | `docs/ARCHITECTURE.md` | How it works, in detail |
 | `docs/TV.md` | How to show Mirrorfold on a TV by screen mirroring |
-| `docs/worlds.jpg` | Contact sheet of all 42 worlds |
+| `docs/worlds.jpg` | Contact sheet of all 43 worlds |
 | `thumbs/` | The choosers' small pictures, one for each built-in world, palette, motion, filter, overlay, mirror setting, FX setting and landscape |
 | `lang/` | The lessons' words, one flat file for each language (`en.json`) |
 | `voice/` | The lessons' voice: one sound file for each step, and `index.json`, which records the words each was made from |

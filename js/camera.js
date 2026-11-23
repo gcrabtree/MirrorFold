@@ -100,7 +100,31 @@ export function move(fr){
 /* A step of the frame, after everything that moves the camera. A world that is a sheet with sky above it (sheet: the
    Fabric) moves under the camera: the camera is kept under its ceiling, clear of its threads as they rise and fall,
    and no more than so many cloths down (fbHold in js/fabric.js). It may be flown down through. */
-export function keepAbove(fr){if(fr.w&&fr.w.sheet&&!fr.w.pack)fbHold(cam.pos,cam.vel,fr.w.de0||fr.w.de);}
+export function keepAbove(fr){
+  if(fr.w&&fr.w.sheet&&!fr.w.pack)fbHold(cam.pos,cam.vel,fr.w.de0||fr.w.de);
+  if(fr.w&&fr.w.sweeps&&!fr.w.pack)keepClear(cam.pos,fr.w.de,fr.m,fr.dt);
+}
+/* A world whose shapes pass through space as it morphs (sweeps: the Tesseract) can bring a wall to the camera, or
+   through it. Where the distance at the camera is under CLEAR_D the camera is moved up the distance's slope, which
+   is away from the nearest wall outside a shape and toward the nearest way out inside one, by what is wanting and
+   no faster than CLEAR_V. It is a function of the place and the morph alone, so a recorded flight and a loop come
+   out the same. Returns how far the camera was moved. */
+export const CLEAR_D=0.06,CLEAR_V=1.5;
+export function keepClear(pos,de,m,dt){
+  var d=de(pos[0],pos[1],pos[2],m);
+  if(!(d<CLEAR_D))return 0;
+  var e=2e-3,v=[de(pos[0]+e,pos[1],pos[2],m),de(pos[0]-e,pos[1],pos[2],m),de(pos[0],pos[1]+e,pos[2],m),de(pos[0],pos[1]-e,pos[2],m),de(pos[0],pos[1],pos[2]+e,m),de(pos[0],pos[1],pos[2]-e,m)];
+  var gx=(v[0]-v[1])/(2*e),gy=(v[2]-v[3])/(2*e),gz=(v[4]-v[5])/(2*e),g=Math.hypot(gx,gy,gz);
+  if(g<0.3){ /* in the very middle of a wall the slope is up both ways and the two cancel: take the best of the six ways alone */
+    var b=0;for(var i=1;i<6;i++)if(v[i]>v[b])b=i;
+    g=(v[b]-d)/e;gx=gy=gz=0;
+    if(b<2)gx=b===0?g:-g;else if(b<4)gy=b===2?g:-g;else gz=b===4?g:-g;
+  }
+  if(!(g>0.05))return 0; /* no slope to speak of (inside the walls of an inside out world the distance is 0 everywhere) */
+  var st=Math.min((CLEAR_D-d)/g,CLEAR_V*Math.min(dt,0.05));
+  pos[0]+=st*gx/g;pos[1]+=st*gy/g;pos[2]+=st*gz/g;
+  return st;
+}
 
 /* for the test tools and the browser console: every name in this file; the ones that can change have a getter and a setter */
-export const __dbg={keepAbove, cam, camSquare, userLook, userActive, rot, norm, cross, steering, turn, move};
+export const __dbg={keepAbove, keepClear, CLEAR_D, CLEAR_V, cam, camSquare, userLook, userActive, rot, norm, cross, steering, turn, move};

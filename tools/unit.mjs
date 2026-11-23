@@ -1531,5 +1531,23 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
   Math.random = rand; sel.ovi = was; dn.stepDance({ dt, bt: 0, mp: 0 });
 }
 
+// ---- the Tesseract: a cut through four dimensions that repeats, and a camera kept clear of walls the morph sweeps past it
+{
+  const { WORLDS } = await import("../js/worlds.js"), { __dbg: cm } = await import("../js/camera.js");
+  const w = WORLDS.find(v => v.id === "tesseract"), mo = T => Math.sin(0.09 * T) + 0.15 * Math.sin(0.31 * T);
+  let rep = 0, lip = 0;
+  for (let k = 0; k < 400; k++) { const x = 0.37 * k % 4, y = 0.91 * k % 4, z = 1.73 * k % 4, m = 2.3 * (k % 23) / 22 - 1.15, d = w.de(x, y, z, m);
+    rep = Math.max(rep, Math.abs(d - w.de(x + 4, y, z, m)), Math.abs(d - w.de(x, y - 4, z, m)), Math.abs(d - w.de(x, y, z + 8, m)), Math.abs(d - w.de(x, y, z, m + 4)));
+    lip = Math.max(lip, Math.abs(d - w.de(x + 0.01, y - 0.02, z + 0.02, m)) / 0.03); }
+  expect("the Tesseract repeats every 4 in space and every 4 of the morph's travel, and its distance never changes faster than the place", rep < 1e-9 && lip < 1.0001, rep + " " + lip);
+  let worst = 9, far = 0;
+  for (const pace of [1, 3]) for (let k = 0; k < 12; k++) {
+    let p = [0.37 * k % 4, 0.91 * k % 4, 1.73 * k % 4], T = k * 7.3; const dt = 1 / 60;
+    for (let j = 0; j < 50 && w.de(p[0], p[1], p[2], mo(T)) < 0.1; j++) p = [(p[0] + 0.618) % 4, (p[1] + 0.37) % 4, (p[2] + 0.21) % 4];
+    for (let f = 0; f < 60 * 90; f++) { T += pace * dt; const m = mo(T); far = Math.max(far, cm.keepClear(p, w.de, m, dt) / dt); worst = Math.min(worst, w.de(p[0], p[1], p[2], m)); }
+  }
+  expect("a camera left where it is in the Tesseract is moved clear of every wall the morph brings, at the morph's own pace and three times it, and never faster than CLEAR_V", worst > 0.5 * cm.CLEAR_D && far <= cm.CLEAR_V + 1e-9 && far > 0, worst + " " + far);
+}
+
 console.log(failed ? failed + " failed" : "all passed");
 process.exit(failed ? 1 : 0);

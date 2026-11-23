@@ -15,6 +15,7 @@ import { packing, pkD, pkDeep, pkMix, pkP, pkPer } from "./packing.js";
    gear looking as it did (an eighth of a turn of the slower gears): a recorded loop goes on by a whole number of them. */
 const mc=[0,0,0,0];
 export const W_RATE=0.2,W_TURN=3.9269908;
+const TS_W=1.0,TS_N=3,TS_KEEP=3;
 export function wTick(turnT,morphT){
   mc[0]=md(W_RATE*turnT,6.2831853);mc[1]=Math.sin(.13*morphT);mc[2]=Math.sin(.17*morphT+1);mc[3]=Math.sin(.23*morphT+2);
 }
@@ -1661,6 +1662,40 @@ export const WORLDS=[
   L(x,y,zz-A[0],A[1],A[1]>1.5?0:A[1]>.75?1:2,ia+4*k6);
   L(x,y,zz-A[2],A[3],A[3]>1.5?0:A[3]>.75?1:2,md(ia+1+4*k6,8));
   return .8*D;
+ }},
+/* A sponge of four dimensions, seen one flat cut at a time. The place in space and the morph together make a place
+   in four dimensions (the morph is how far along the fourth), which is turned so that the cut lies across the
+   sponge's long diagonal, and the sponge is the Sponge's own rule with a fourth number: a block is kept where at
+   least TS_KEEP of its four numbers are in the middle two thirds. The turn is half of a matrix of ones and minus
+   ones (the whole-number quaternion 1+i+j+k), so a step of 4 in space or in the morph's travel is a whole number of
+   the sponge's blocks of 2 on every one of its axes, and the world repeats exactly every 4. The distance is the
+   sponge's own in four dimensions, which is never more than the distance within the cut. */
+{id:"tesseract",name:"Tesseract",hue:.44,fog:.14,maxd:20,speed:.8,start:null,sweeps:true, /* sweeps: its walls pass through space as it morphs, so the camera is moved clear of them (keepClear in js/camera.js) */
+ period:function(){return [4,4,4]},
+ glsl:[
+ "#define TS_W "+TS_W.toFixed(4),"#define TS_N "+TS_N,"#define TS_KEEP "+TS_KEEP.toFixed(1),
+ "float map(vec3 p){",
+ "  float w=TS_W*uM;float d=-1e5;float s=1.0;orb=vec4(1000.0);",
+ "  vec4 q=0.5*vec4(w-p.x-p.y-p.z,w+p.x-p.y+p.z,w+p.x+p.y-p.z,w-p.x+p.y+p.z);",
+ "  for(int i=0;i<TS_N;i++){",
+ "    vec4 a=mod(q*s,2.0)-1.0;s*=3.0;",
+ "    vec4 r=abs(1.0-3.0*abs(a));",
+ "    orb=min(orb,vec4(abs(a.xyz),dot(a,a)*0.3));",
+ "    float a1=min(r.x,r.y);float b1=max(r.x,r.y);float a2=min(r.z,r.w);float b2=max(r.z,r.w);",
+ "    float k2=min(max(a1,a2),min(b1,b2));float k3=max(max(a1,a2),min(b1,b2));", /* the second and third smallest of the four */
+ "    d=max(d,((TS_KEEP<2.5?k2:k3)-1.0)/s);",
+ "  }",
+ "  return d;",
+ "}"],
+ de:function(x,y,z,m){
+  var w=TS_W*m,d=-1e5,s=1;
+  var q0=.5*(w-x-y-z),q1=.5*(w+x-y+z),q2=.5*(w+x+y-z),q3=.5*(w-x+y+z);
+  for(var i=0;i<TS_N;i++){
+    var r0=Math.abs(1-3*Math.abs(md(q0*s,2)-1)),r1=Math.abs(1-3*Math.abs(md(q1*s,2)-1)),r2=Math.abs(1-3*Math.abs(md(q2*s,2)-1)),r3=Math.abs(1-3*Math.abs(md(q3*s,2)-1));s*=3;
+    var a1=Math.min(r0,r1),b1=Math.max(r0,r1),a2=Math.min(r2,r3),b2=Math.max(r2,r3),u=Math.max(a1,a2),v=Math.min(b1,b2);
+    d=Math.max(d,((TS_KEEP<2.5?Math.min(u,v):Math.max(u,v))-1)/s);
+  }
+  return d;
  }},
 /* Galaxies in the dark: one to a cell at two sizes, each a flat disc lying its own way with a bright middle and two
    arms that wind outward, turning slowly, some one way and some the other. The morph winds the arms tighter. The larger ones are drawn tighter about their middles, so that the camera is seldom inside one,
