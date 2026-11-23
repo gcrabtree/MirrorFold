@@ -1,4 +1,5 @@
 /* The orb: one hidden in each world. Flying into it unlocks a palette, or warps on to another world once all are unlocked. */
+import { hyCarry } from "./hyper.js";
 import { scoreNow } from "./scoreplay.js";
 import { ac, pluck } from "./audio.js";
 import { cam } from "./camera.js";
@@ -56,6 +57,7 @@ export function collectOrb(){
 export function stepOrb(fr){
   var dt=fr.dt,m=fr.m,w=fr.w,per=fr.per,i;
   var orbU=fr.orbU;orbU[0]=orbU[1]=orbU[2]=orbU[3]=0;
+  if(scene.orb&&fr.hyp)hyCarry(scene.orb.p,fr.hyp); /* the curved world: the orb keeps its place in the world as the world is moved past the camera */
   if(scene.orb&&fr.jump!==1){for(i=0;i<3;i++)scene.orb.p[i]*=fr.jump;scene.orb.r*=fr.jump;} /* the descent: the orb is moved out with the camera */
   if(scene.orb&&orbsOn&&started&&!vidAlone()&&!w.flat&&!lapOn()){ /* and none while a loop is flown, which must not be ended by finding one */ /* a zoom world is a flat picture: nowhere to hide an orb */
     /* with the video filling the screen there is no world to find an orb in */

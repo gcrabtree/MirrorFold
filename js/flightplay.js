@@ -34,6 +34,7 @@ function label(){
 export function flightRecStart(){
   if(tape)return;
   if(pkDeep(scene.world)){toast("A flight cannot be recorded in the descent: its places are moved outward as it goes. Choose another packing.");return;}
+  if(scene.world.curved){toast("A flight cannot be recorded in the Hyperbolic world: its places have no numbers that stay the same. Choose another world.");return;}
   stopPlay("");
   tape={t:0,next:0,n:0,bytes:new Uint8Array((FL_MAX/FL_DT+2)*FL_BYTES),ev:[],worlds:[],was:{},seed:0};
   FL_KINDS.forEach(function(k){tape.was[k]=jCur(k);tape.ev.push([0,k,tape.was[k]]);});
@@ -58,6 +59,7 @@ function recFrame(fr){
   var w=scene.world,i,k,now;
   if(still)return;
   if(pkDeep(w)){flightRecStop();toast("The recording ended where the descent began: a flight cannot be recorded in it.");return;}
+  if(w.curved){flightRecStop();toast("The recording ended where the Hyperbolic world began: a flight cannot be recorded in it.");return;}
   for(i=0;i<FL_KINDS.length;i++){
     k=FL_KINDS[i];now=jCur(k);
     /* a change made behind a transition happened at the transition's peak, half a second after it was asked for; it is noted at the asking, so that played back it lands at the same moment */
@@ -119,7 +121,7 @@ export function flightFrame(fr){
     else if(play.t>=(play.fl.n-1)*FL_DT){stopPlay("The flight is over. You have the controls.");}
     else{
       at=flAt(play.fl,play.t,play.fl.worlds.indexOf(w.id),function(c,mt){return w.period(Math.sin(mt*0.09)+0.15*Math.sin(mt*0.31));});
-      if(at){cam.pos=at.pos;cam.F=at.F;cam.Up=at.Up;cam.R=at.R;cam.vel=[0,0,0];}
+      if(at&&!scene.world.curved){cam.pos=at.pos;cam.F=at.F;cam.Up=at.Up;cam.R=at.R;cam.vel=[0,0,0];}
     }
   }
   if(tape)recFrame(fr);

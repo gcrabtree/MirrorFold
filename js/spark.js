@@ -1,4 +1,5 @@
 /* Throw a light: a small glowing ball that flies ahead and bounces off the world's surfaces. */
+import { hyCarry } from "./hyper.js";
 import { cam } from "./camera.js";
 import { scene } from "./choose.js";
 import { $, toast } from "./dom.js";
@@ -44,6 +45,7 @@ export function stepSpark(fr){
   U[0]=U[1]=U[2]=U[3]=0;
   if(spark.life<=0)return;
   if(sparkBar(w)){spark.life=0;return;}
+  if(fr.hyp)hyCarry(spark.p,fr.hyp); /* the curved world: it keeps its place as the world is moved past the camera */
   if(fr.jump!==1)for(i=0;i<3;i++){spark.p[i]*=fr.jump;spark.v[i]*=fr.jump;} /* the descent: it is moved out with the camera */
   if(!still){
     spark.life-=dt;

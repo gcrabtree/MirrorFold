@@ -175,6 +175,7 @@ function takeStart(){
   if(!playing())showTrack(playI());
   tr=track();
   if(pkDeep(scene.world)){toast("The camera cannot be recorded in the descent: its places are moved outward as it goes. Choose another packing.");return;}
+  if(scene.world.curved){toast("The camera cannot be recorded in the Hyperbolic world: its places have no numbers that stay the same. Choose another world.");return;}
   tape={t0:pPos(),n:0,bytes:new Uint8Array((SC_TAKE_MAX/FL_DT+2)*FL_BYTES),worlds:[],last:pPos()};
   setTakeHold(true);
   toast("Recording the camera from "+stClock(tape.t0)+". Fly, or let Journey fly. Press again to keep the take.");
@@ -194,6 +195,7 @@ function takeFrame(){
   if(!playing()){tape=null;setTakeHold(false);toast("Another track was chosen, so the recording was given up.");return;}
   if(pos<tape.last-0.05||pos>tape.last+1.5){takeStop("The music moved, so the recording ended. ");return;}
   if(pkDeep(w)){takeStop("The recording ended where the descent began. ");return;}
+  if(w.curved){takeStop("The recording ended where the Hyperbolic world began. ");return;}
   tape.last=pos;
   if(still)return;
   while(tape&&pos>=tape.t0+tape.n*FL_DT){

@@ -3,6 +3,7 @@
    The scene shader draws them at their true places (js/shaders.js), so a wall in front of one hides it. A world
    repeats, so a ribbon is drawn at the copy of each of its points nearest the camera: fly on far enough and your own
    ribbon is there ahead of you. */
+import { hyCarry } from "./hyper.js";
 import { cam } from "./camera.js";
 import { $, toast } from "./dom.js";
 import { press, wakeHud } from "./input.js";
@@ -71,6 +72,7 @@ export function stepRibbons(fr){
   if(!ribbonsOn||!started||!w||w.flat||!per||landMode===1||vidAlone()||lapOn()){clearAll();return;}
   kk=w.id+","+packing;if(kk!==key){key=kk;clearAll();wide=0;}
   if(deep)for(k=-1;k<RB_PEERS;k++){L=k<0?own:peers[k];for(j=0;j<L.length;j++){for(i=0;i<3;i++)L[j].p[i]*=fr.jump;L[j].d*=fr.jump;}} /* the descent: they are moved out with the camera */
+  if(fr.hyp)for(j=0;j<own.length;j++)hyCarry(own[j].p,fr.hyp); /* the curved world: the camera's own ribbon keeps its place as the world is moved past (friends have no place there: js/together.js) */
   s=Math.max(0.01,Math.min(0.6,fr.dist));
   if(deep)wide*=fr.jump;
   if(!still){

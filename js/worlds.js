@@ -1,6 +1,7 @@
 /* The worlds: each one's shader distance function beside the same function in JavaScript. */
 import { fr, md, tile } from "./dom.js";
 import { fbH } from "./fabric.js";
+import { HY_BALL, HY_C, HY_CH, HY_EDGE, HY_FOLDS, HY_RIM, HY_SH, HY_VW, HY_VX, HY_WALL, hyD } from "./hyper.js";
 import { packing, pkD, pkDeep, pkMix, pkP, pkPer } from "./packing.js";
 
 /* ---------- the worlds ----------
@@ -1697,6 +1698,45 @@ export const WORLDS=[
   }
   return d;
  }},
+/* Hyperbolic: a curved space with more room than there should be, filled with cubes that meet five round every edge
+   (ordinary cubes meet four). Each cube is a room: thin walls with a round window in each, a bar along each edge and
+   a ball at each corner. The morph opens and closes the windows. The camera stays at the middle of a ball that holds
+   the whole space and the world is moved past it by the matrix uHy (js/hyper.js, which has the JavaScript half and
+   says how). A place in the ball is made four numbers, moved by uHy, mirrored into the cube round the origin, and
+   the shapes' distances there are exact; the answer is how far a straight step in the ball may then go. The fog and
+   a surface's pattern do not come from the ball's own lengths (FT and SP in js/shaders.js). */
+{id:"hyperbolic",name:"Hyperbolic",hue:.64,fog:.75,maxd:.99,speed:.5,start:[0,0,0],curved:true, /* curved: no place in it keeps its numbers as the camera moves, so nothing may be kept by its place here (a doorway, a recorded flight, a friend's marker) */
+ period:function(){return [1.6,1.6,1.6]}, /* not a repeat: only a box that holds the ball, for what asks a world its size */
+ glsl:[
+ "uniform mat4 uHy;vec3 hyQ;",
+ "#define HCH "+HY_CH.toFixed(10),"#define HSH "+HY_SH.toFixed(10),"#define HC "+HY_C.toFixed(10),
+ "float hyA(float x){return log(x+sqrt(x*x+1.0));}",
+ "float hyW(float s,float b2,float R){return max(hyA(abs(s))-"+HY_WALL.toFixed(3)+",R-hyA(sqrt(b2)));}", /* a wall with its round window: s from the wall's flat, b2 the square of how far from the line through the window's middle */
+ "float map(vec3 p){",
+ "  float r2=dot(p,p);if(r2>"+HY_RIM.toFixed(3)+"){p*=sqrt("+HY_RIM.toFixed(3)+"/r2);r2="+HY_RIM.toFixed(3)+";}",
+ "  vec4 v=uHy*(vec4(2.0*p,1.0+r2)/(1.0-r2));float ok=0.0;",
+ "  for(int i=0;i<"+HY_FOLDS+";i++){",
+ "    v.xyz=abs(v.xyz);",
+ "    if(max(v.x,max(v.y,v.z))*HCH-v.w*HSH<=0.0){ok=1.0;break;}",
+ "    float s=v.x*HCH-v.w*HSH;if(s>0.0){v.x-=2.0*s*HCH;v.w-=2.0*s*HSH;}",
+ "    s=v.y*HCH-v.w*HSH;if(s>0.0){v.y-=2.0*s*HCH;v.w-=2.0*s*HSH;}",
+ "    s=v.z*HCH-v.w*HSH;if(s>0.0){v.z-=2.0*s*HCH;v.w-=2.0*s*HSH;}",
+ "  }",
+ "  v.xyz=abs(v.xyz);if(v.x<v.y)v.xy=v.yx;if(v.y<v.z)v.yz=v.zy;if(v.x<v.y)v.xy=v.yx;", /* largest first, so that a place comes home to one place whichever way it was mirrored (js/hyper.js) */
+ "  v.w=sqrt(1.0+dot(v.xyz,v.xyz));",
+ "  hyQ=v.xyz/(1.0+v.w);",
+ "  float R="+"0.42+0.14*uM;vec3 s3=v.xyz*HCH-v.w*HSH;vec3 q2=v.xyz*v.xyz;",
+ "  float d=min(hyW(s3.x,q2.y+q2.z,R),min(hyW(s3.y,q2.x+q2.z,R),hyW(s3.z,q2.x+q2.y,R)));",
+ "  orb=vec4(4.0*hyQ,0.12+0.5*length(hyQ));",
+ "  float e=hyA(sqrt(min(s3.x*s3.x+2.0*HC*s3.x*s3.y+s3.y*s3.y,min(s3.y*s3.y+2.0*HC*s3.y*s3.z+s3.z*s3.z,s3.z*s3.z+2.0*HC*s3.z*s3.x+s3.x*s3.x))/(1.0-HC*HC)))-"+HY_EDGE.toFixed(3)+";",
+ "  if(e<d){d=e;orb.w=0.55;}",
+ "  e=v.w*"+HY_VW.toFixed(10)+"-"+HY_VX.toFixed(10)+"*(v.x+v.y+v.z);e=log(e+sqrt(max(e*e-1.0,0.0)))-"+HY_BALL.toFixed(3)+";",
+ "  if(e<d){d=e;orb.w=0.85;}",
+ "  if(ok<0.5)d=min(d,0.15);",
+ "  float T=1.0-2.0/(exp(d)+1.0);float r=sqrt(r2);",
+ "  return 0.9*T*(1.0-r2)/(1.0+r*T);",
+ "}"],
+ de:function(x,y,z,m){return hyD(x,y,z,m);}},
 /* Galaxies in the dark: one to a cell at two sizes, each a flat disc lying its own way with a bright middle and two
    arms that wind outward, turning slowly, some one way and some the other. The morph winds the arms tighter. The larger ones are drawn tighter about their middles, so that the camera is seldom inside one,
    where all there is to see is its glow. A cloud world, so JavaScript has no copy of it. */
@@ -1862,7 +1902,7 @@ const inKept={};
 export function setInOutNow(on){inOut=!!on;}
 export function inShell(w){
   var k,per,i,j,l,best=0,d,n=7;
-  if(!inOut||!w||!w.de0||w.flat||w.volume||w.pack||w.sheet||pkDeep(w))return 0;
+  if(!inOut||!w||!w.de0||w.flat||w.volume||w.pack||w.sheet||w.curved||pkDeep(w))return 0;
   k=w.id+","+packing+(pkMix?"m":"");
   if(inKept[k]===undefined){
     per=w.period(0);

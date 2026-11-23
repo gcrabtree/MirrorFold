@@ -158,7 +158,7 @@ export function scoreFrame(fr){
   if(!tk)return;
   if(!fr.idle||fr.mx!==0||fr.my!==0||fr.uz!==0||cam.lookAct>0.05){handsOff=tk;st.take=null;toast("You have the controls until this take ends.");return;}
   at=flAt(flOf(tk),st.t-tk.t,tk.w.indexOf(w.id),function(c,mt){return w.period(Math.sin(mt*0.09)+0.15*Math.sin(mt*0.31));});
-  if(at){cam.pos=at.pos;cam.F=at.F;cam.Up=at.Up;cam.R=at.R;cam.vel=[0,0,0];}
+  if(at&&!scene.world.curved){cam.pos=at.pos;cam.F=at.F;cam.Up=at.Up;cam.R=at.R;cam.vel=[0,0,0];}
 }
 /* Scores from a pack or from what was kept: each through cleanScore. How many were taken. */
 export function scoresAdopt(list){

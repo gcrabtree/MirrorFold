@@ -589,7 +589,7 @@ export function togetherClock(fr){
 /* A step of the frame, after the camera has moved: tell the others where this camera is, ten times a second, and work
    out where to draw each of them. Nobody is drawn in a zoom world or a pack world, or from another world. */
 export function stepTogether(fr){
-  var w=fr.w,per=fr.per,k,i,o,c,q,msg,list,s=Math.max(0.01,Math.min(0.6,fr.dist)),ok=!!per&&!w.flat&&!w.pack;
+  var w=fr.w,per=fr.per,k,i,o,c,q,msg,list,s=Math.max(0.01,Math.min(0.6,fr.dist)),ok=!!per&&!w.flat&&!w.pack&&!w.curved;
   perNow=ok?per:null;
   if(!tgRole){for(k=0;k<4*TG_MAX;k++)peerU[k]=0;return;}
   if(tapGain)tapGain.gain.value=musicMode==="mic"?0:1; /* the microphone hears the host's room, which is not music to send on */

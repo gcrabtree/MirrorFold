@@ -70,6 +70,7 @@ export const notes={
   uz:0,                        /* the forward part of it before any drift or autopilot is added */
   lx:0,ly:0,gr:0,              /* how far the view turned this frame, across and up and down, and how far two fingers twisted it */
   per:null,spN:0,              /* the world's period, and speed as a part of the most the world allows */
+  hyp:null,                    /* the curved world: the way the camera went this frame before it was put back at the middle (three numbers), or null (js/hyper.js) */
   jump:1,                      /* the descent: what the camera's place was multiplied by this frame, 1 for no move (js/packing.js) */
   orbU:[0,0,0,0],              /* where to draw the orb, and its size (0 for none) */
   sparkU:[0,0,0,0],            /* the same for the thrown light */

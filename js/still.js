@@ -78,6 +78,7 @@ export function stillAim(fr){
   var now=[cam.pos[0],cam.pos[1],cam.pos[2],cam.F[0],cam.F[1],cam.F[2],cam.Up[0],cam.Up[1],cam.Up[2],fr.m],i,same=true;
   var k=scene.world.id+","+tA.w+","+tA.h+","+sel.mi+","+sel.pi+","+(stereo?1:0)+","+packing+(pkWave?"w":"")+(pkMix?"m":"")+","+lensI+(inOut?"i":"")+","+photoKey()+(scene.world.flat?","+zoomKey():"");
   for(i=0;i<10;i++){if(Math.abs(now[i]-was[i])>1e-9)same=false;was[i]=now[i];}
+  if(fr.hyp)same=false; /* the curved world: the camera's place is always the middle of its ball, and it is the world that has moved */
   if(k!==key){key=k;same=false;}
   stillN=same?Math.min(most,stillN+1):1;
   shots=same?shots+1:0;

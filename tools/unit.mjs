@@ -1580,5 +1580,35 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
     expect("however often the sound changes, a passage is never named sooner than SF_MIN after the last, and of ten kinds in turn the ninth before is forgotten (SF_KINDS)", ev > 30 && back === 0 && gap >= sf.SF_MIN - 0.1 && ids.size > 30, ev + " " + back + " " + gap + " " + ids.size); }
 }
 
+// ---- the Hyperbolic world: the cubes' own numbers, the fold, the distance, and the matrix that moves the world past the camera
+{
+  const { __dbg: H } = await import("../js/hyper.js"); let sd = 5; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  const lor = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] - a[3] * b[3], up = p => { const r2 = p[0] ** 2 + p[1] ** 2 + p[2] ** 2, k = 1 / (1 - r2); return [2 * k * p[0], 2 * k * p[1], 2 * k * p[2], (1 + r2) * k]; };
+  const nx = [H.HY_CH, 0, 0, H.HY_SH], ny = [0, H.HY_CH, 0, H.HY_SH], V = [H.HY_VX, H.HY_VX, H.HY_VX, H.HY_VW];
+  expect("two walls of a cube meet at a fifth of a turn, and a corner lies on three walls", Math.abs(lor(nx, nx) - 1) < 1e-8 && Math.abs(-lor(nx, ny) - Math.cos(2 * Math.PI / 5)) < 1e-8 && Math.abs(lor(V, V) + 1) < 1e-8 && Math.abs(lor(V, nx)) < 1e-8);
+  let most = 0, lost = 0, out = 0;
+  for (let k = 0; k < 6000; k++) { const R = [0.5, 0.9, 0.98, 0.998][k % 4]; let p = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5]; const l = Math.hypot(...p); p = p.map(c => c * R / l);
+    const v = up(p), n = H.hyFold(v); if (n < 0) lost++; else most = Math.max(most, n); if (Math.max(v[0], v[1], v[2]) * H.HY_CH - v[3] * H.HY_SH > 1e-6 || Math.abs(lor(v, v) + 1) > 1e-6) out++; }
+  expect("every place out to the ball's edge is mirrored into the cube round the origin, within the turns allowed", lost === 0 && out === 0 && most < H.HY_FOLDS, most + " " + lost + " " + out);
+  const I = new Float64Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]); let steep = 0, kinds = new Set(), o = {};
+  for (let k = 0; k < 6000; k++) { const p = [1.6 * rnd() - 0.8, 1.6 * rnd() - 0.8, 1.6 * rnd() - 0.8]; if (Math.hypot(...p) > 0.97) continue; const e = [0, 0, 0].map(() => (rnd() - 0.5) * 0.02), m = 2 * rnd() - 1;
+    steep = Math.max(steep, Math.abs(H.hyD(p[0], p[1], p[2], m, I) - H.hyD(p[0] + e[0], p[1] + e[1], p[2] + e[2], m, I)) / Math.hypot(...e));
+    const v = up(p); H.hyFold(v); if (H.hyShape(v, m, o) < 0.02) kinds.add(o.kind); }
+  expect("the distance never changes faster than the place in the ball, so a step as long as it never ends inside a shape; and there are walls, bars and balls", steep < 1.0001 && kinds.size === 3, steep + " " + [...kinds]);
+  expect("at the edge of the ball and beyond it the distance is a hair, never a number that is not one", [1, 1.5, 40].every(r => { const d = H.hyD(r, 0.1, 0, 0, I); return isFinite(d) && Math.abs(d) < 0.01; }));
+  // fly a long crooked way: the matrix stays a true one and near home, and a mark carried along stays at the same place in the world
+  H.hyReset(); const G = H.hy.G, q = [0.3, 0.1, -0.2], col = c => [G[c], G[4 + c], G[8 + c], G[12 + c]]; let drift = 0, far = 0, off = 0, moved = 0, turns = 0;
+  const home = () => { const v = up(q), w = [0, 1, 2, 3].map(i => G[4 * i] * v[0] + G[4 * i + 1] * v[1] + G[4 * i + 2] * v[2] + G[4 * i + 3] * v[3]); H.hyFold(w); return w; };
+  for (let s = 0; s < 4000; s++) { const a = home(), w0 = G[15], pos = [0.02 * Math.sin(s / 300), 0.015, 0.02 * Math.cos(s / 170)], d = H.hyStep(pos); H.hyCarry(q, d); const b = home();
+    off = Math.max(off, Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); moved += Math.hypot(...d); if (G[15] < w0 - 0.05) turns++; far = Math.max(far, G[15]);
+    for (let c = 0; c < 4; c++) for (let e = c; e < 4; e++) drift = Math.max(drift, Math.abs(lor(col(c), col(e)) - (c === e ? (c === 3 ? -1 : 1) : 0)));
+    if (Math.hypot(...q) > 0.9) { q[0] = 0.2; q[1] = 0.1; q[2] = 0.1; } }
+  expect("after a long flight the world's matrix is still a true one, the camera has been mirrored home many times and is never far from the origin's cube, and a mark carried along has kept its place among the cubes", drift < 1e-9 && turns > 10 && far < H.HY_VW + 0.01 && off < 1e-6 && moved > 90, drift + " " + turns + " " + far + " " + off + " " + moved);
+  { const w0 = G[15], pos = [50, NaN, 3]; H.hyStep(pos); const fine = Array.from(G).every(isFinite) && pos.every(c => c === 0); const p2 = [0.999, 0, 0]; H.hyStep(p2); H.hyStep(p2);
+    expect("a camera put impossibly far off in one frame goes no further than HY_FAR, and the matrix never holds a number that is not one", fine && Array.from(G).every(isFinite) && G[15] < H.HY_VW + 0.01); }
+  const { WORLDS } = await import("../js/worlds.js"), hw = WORLDS.find(w => w.id === "hyperbolic");
+  H.hyReset(); expect("the Hyperbolic world begins with the camera in the open, and its distance is the module's", hw.curved && hw.de(0, 0, 0, 0) > 0.15 && hw.de(0.1, 0.2, 0, 0.5) === H.hyD(0.1, 0.2, 0, 0.5));
+}
+
 console.log(failed ? failed + " failed" : "all passed");
 process.exit(failed ? 1 : 0);

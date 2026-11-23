@@ -11,6 +11,7 @@ import { bindTex, link, pCopy, passTo } from "./programs.js";
 import { fragSource } from "./shaders.js";
 import { inShell, wMc } from "./worlds.js";
 import { tA, target } from "./targets.js";
+import { hyUniform } from "./hyper.js";
 let probeT=null; /* the 16 by 1 picture the answers are read from */
 
 export const probePts=new Float32Array(48);
@@ -27,7 +28,7 @@ export function probeBuild(w){
 "  float v=clamp((map(p)+8.0)/16.0,0.0,0.999999);",
 "  vec3 e=fract(v*vec3(1.0,255.0,65025.0));e.xy-=e.yz/255.0;",
 "  gl_FragColor=vec4(e,1.0);",
-"}"].join("\n"),["uPts","uM","uMc","uTime","uPk","uPkO","uMw","uInv","uFb"]);}catch(e){w.probe=null;}
+"}"].join("\n"),["uPts","uM","uMc","uTime","uPk","uPkO","uMw","uInv","uFb","uHy"]);}catch(e){w.probe=null;}
   return w.probe;
 }
 export function probe(w,m,n){ /* the distances at the first n points in probePts go into probeOut; false if this world cannot be probed */
@@ -37,6 +38,7 @@ export function probe(w,m,n){ /* the distances at the first n points in probePts
   passTo(probeT,P);gl.uniform3fv(P.U.uPts,probePts);gl.uniform1f(P.U.uM,m);gl.uniform1f(P.U.uTime,clock.time);gl.uniform1f(P.U.uPk,packing);gl.uniform1f(P.U.uInv,inShell(w));
   if(w.packs){mw=pkMw();gl.uniform2f(P.U.uPkO,pkWave?1:0,pkMix?1:0);gl.uniform4f(P.U.uMw,mw[0],mw[1],mw[2],mw[3]);}
   if(w.sheet)gl.uniform1fv(P.U.uFb,fb);
+  if(w.curved)gl.uniformMatrix4fv(P.U.uHy,false,hyUniform());
   mw=wMc();gl.uniform4f(P.U.uMc,mw[0],mw[1],mw[2],mw[3]);
   gl.drawArrays(gl.TRIANGLES,0,3);
   gl.readPixels(0,0,16,1,gl.RGBA,gl.UNSIGNED_BYTE,probePx);

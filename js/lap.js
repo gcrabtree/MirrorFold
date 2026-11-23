@@ -209,6 +209,7 @@ function lapBar(){
   var w=scene.world;
   if(!started)return "Enter first.";
   if(w.flat)return "A loop cannot be made in a zoom world: it has no way round.";
+  if(w.curved)return "A loop cannot be made in the Hyperbolic world: it does not repeat, so there is no way round.";
   if(landMode)return "A loop cannot be made over the land.";
   if(stereo)return "A loop cannot be made in the VR viewer.";
   if(vidAlone())return "A loop needs a world to fly in.";

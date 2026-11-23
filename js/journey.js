@@ -261,7 +261,7 @@ export function recKeep(){
    the world can say) no wall where the camera would be. Otherwise it stays where the change of world put it. */
 function recPlace(s){
   var w=scene.world;
-  if(w.id!==s.world||w.pack||w.flat||w.sheet||pkDeep(w)||s.pk!==jCur("packing")+jCur("pulse")+jCur("shapes")+jCur("inside")+jCur("land"))return;
+  if(w.id!==s.world||w.pack||w.flat||w.sheet||w.curved||pkDeep(w)||s.pk!==jCur("packing")+jCur("pulse")+jCur("shapes")+jCur("inside")+jCur("land"))return;
   if(!w.volume&&!(w.de(s.pos[0],s.pos[1],s.pos[2],morphValue())>0.05))return;
   cam.pos=s.pos.slice();cam.F=s.F.slice();cam.Up=s.Up.slice();cam.hand=s.hand;cam.vel=[0,0,0];camSquare();
 }

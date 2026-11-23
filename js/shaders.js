@@ -17,7 +17,7 @@ export function fragSource(w){
   return [
 "precision highp float;",
 "#define STEPS "+STEPS,
-"#define MAXD "+w.maxd.toFixed(1),
+"#define MAXD "+w.maxd.toFixed(3),
 "#define FOG "+w.fog.toFixed(3),
 (w.flat?"#define FLAT":w.volume?"#define VOLUME":"#define SURFACE"),
 "#define VSTEPS "+(isTouch?44:56),
@@ -25,7 +25,8 @@ export function fragSource(w){
 (chrome&&!w.flat&&!w.volume?"#define CHROME":""),
 (shafts&&!w.flat&&!w.volume?"#define SHAFTS":""),
 "#define SC "+(w.packs?"uPkZ":"1.0"), /* the descent stretches the reach and the fog as the camera goes in (js/packing.js) */
-"#define SP "+(w.packs?"(uPk>5.5?pkQ:p)":"p"), /* the place a surface's pattern is worked out from: in the descent, the place within the copy, so that the pattern is the same when the camera is moved out */
+"#define FT(x) "+(w.curved?"(0.5*log((1.0+min(x,0.9995))/(1.0-min(x,0.9995))))":"(x)"), /* the length the fog counts: in the curved world, the space's own, which grows without end toward the edge of the camera's ball (js/hyper.js) */
+"#define SP "+(w.packs?"(uPk>5.5?pkQ:p)":w.curved?"hyQ":"p"), /* the place a surface's pattern is worked out from: in the descent, the place within the copy, so that the pattern is the same when the camera is moved out */
 "uniform vec2 uRes;uniform float uTime,uSeg,uM,uHue,uSpin,uFade,uPix,uFov,uBeat,uMid,uHi;uniform vec4 uOrb,uVr,uSpark,uMc;uniform vec3 uLn;uniform vec3 uPa,uPb,uPc,uPd;uniform vec3 uPos;uniform mat3 uCam;uniform sampler2D uLandT;uniform float uLandOn;uniform vec2 uJit;",
 "uniform sampler2D uVid;uniform vec4 uVidK;uniform vec3 uVidS;", /* the video: uVidK = which way it is shown (0 for none), its strength, and the scale that fits it to the screen */
 "vec3 vidLin(vec2 q){vec3 c=texture2D(uVid,q).rgb;return c*c;}", /* the video is stored ready for a screen; the scene works in light, and is made ready for the screen at the end */
@@ -319,7 +320,7 @@ export function fragSource(w){
 "      float rg=rs/float(RSTEPS);vec3 rc=fogc+pal(uHue+0.5+0.3*rr.y)*0.07;", /* a ray that meets nothing shows a little of the palette, so chrome is not black in open space */
 "      if(rh>0.5){",
 "        vec3 rb=pal(uHue+orb.w*0.8+0.25*orb.x);rb=mix(rb,pal(uHue+0.35+orb.y*1.5),0.5*clamp(orb.z*2.0,0.0,1.0));",
-"        float ra=max(1.0-rg,0.0);rc=mix(fogc,rb*(0.12+0.88*ra*ra)+pal(uHue+0.5+orb.w)*0.25*uMid*ra,exp(-FOG*rt/SC));",
+"        float ra=max(1.0-rg,0.0);rc=mix(fogc,rb*(0.12+0.88*ra*ra)+pal(uHue+0.5+orb.w)*0.25*uMid*ra,exp(-FOG*FT(rt)/SC));",
 "      }",
 "      rc+=pal(uHue+0.7)*rg*rg*rg*0.2;",
 "      base=mix(base,vec3(0.5),0.5)*0.3;glow=rc*mix(vec3(1.0),pal(uHue+0.1*tr.w),0.25)*(0.75+0.6*fres);shine=2.0;quiet=1.0;",
@@ -340,7 +341,7 @@ export function fragSource(w){
 "    col=base*lit*ao;",
 "    col+=pal(uHue+0.5+tr.w)*bands*(0.5+0.9*uMid)*ao*(1.0-vk)*(1.0-0.85*wood)*(1.0-quiet);", /* the glowing bands give way to the video, and are faint on wood */
 "    col+=fres*pal(uHue+0.2+t*0.08/SC)*0.4*ao*(1.0-0.8*wood)+spec*(0.5+1.4*uHi)*ao*(1.0-0.65*wood)*shine+glow*ao*(1.0-vk);", /* wood shines less, pearl more; tiles and wire give off light */
-"    col=mix(fogc,col,exp(-FOG*t/SC));",
+"    col=mix(fogc,col,exp(-FOG*FT(t)/SC));",
 "  }",
 "  col+=pal(uHue+0.7+r*0.1)*gw*gw*gw*0.22;",
 "#ifdef SHAFTS",
@@ -354,7 +355,7 @@ export function fragSource(w){
 "        if(sv<0.01)break;",
 "        su+=max(sd,0.2*uSh.y);",
 "      }",
-"      sa+=clamp(sv,0.0,1.0)*exp(-FOG*st/SC);",
+"      sa+=clamp(sv,0.0,1.0)*exp(-FOG*FT(st)/SC);",
 "    }",
 "    col+=mix(vec3(1.0,0.95,0.85),pal(uHue+0.12),0.5)*sa/6.0*uSh.x*(se/uSh.z)*(0.35+0.65*pow(max(dot(rd,sl),0.0),3.0));", /* brightest looking toward the light */
 "  }",

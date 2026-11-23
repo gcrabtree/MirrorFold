@@ -30,6 +30,7 @@ import { jit, lens, stillN } from "./still.js";
 import { stereo, vrEye, vrEyeStep, vrLens } from "./vr.js";
 import { tr } from "./warp.js";
 import { zoomUniforms } from "./zoom.js";
+import { hyUniform } from "./hyper.js";
 export const camArr=new Float32Array(9); /* the camera's three directions, as the shaders take them */
 const camWas=new Float32Array([1,0,0,0,1,0,0,0,1]),turnArr=new Float32Array(9); /* the camera's three directions last frame, and this frame's turn from them */
 const none32=new Float32Array(32); /* nothing, for the sprites and friends of a world they are not in */
@@ -79,6 +80,7 @@ function worldPass(w,T,pos,per,fr,fovNow,L,bt,mp,hp,landOver,door,clip,turn,sc){
   gl.uniformMatrix3fv(U.uCam,false,camArr);
   if(w.flat)zoomUniforms(U,w);
   if(w.sheet)gl.uniform1fv(U.uFb,fb); /* the Fabric's waves (js/fabric.js) */
+  if(w.curved)gl.uniformMatrix4fv(U.uHy,false,hyUniform()); /* where the curved world is, round the camera (js/hyper.js) */
   gl.drawArrays(gl.TRIANGLES,0,3);
 }
 

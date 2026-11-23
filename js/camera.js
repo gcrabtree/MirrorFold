@@ -8,6 +8,7 @@ import { started } from "./loop.js";
 import { pkDeep, pkJump } from "./packing.js";
 import { still } from "./still.js";
 import { stereo } from "./vr.js";
+import { hyStep } from "./hyper.js";
 export const cam={
   pos:[0,0,0],            /* place in the world, wrapped by the world's period every frame */
   R:[1,0,0],Up:[0,1,0],F:[0,0,1], /* right, up and forward: three unit vectors at right angles */
@@ -93,6 +94,8 @@ export function move(fr){
   /* the descent: the world is the same three times larger, so a camera that has come in near the centre is moved three times as far out, and its speed with it; nothing shows */
   fr.jump=pkDeep(w)?pkJump(cam.pos,w.grid):1;
   if(fr.jump!==1)for(i=0;i<3;i++)cam.vel[i]*=fr.jump;
+  /* the curved world: the way the camera went is taken into the world's own matrix, and the camera put back at the middle of its ball */
+  fr.hyp=w.curved?hyStep(cam.pos):null;
   cam.curSpeed=Math.hypot(cam.vel[0],cam.vel[1],cam.vel[2]);
   fr.mx=mx;fr.my=my;fr.mz=mz;fr.vf=vf;fr.per=per;
   fr.spN=Math.min(1,cam.curSpeed/(wSpeed*cam.baseSpeed+1e-6)); /* speed as a part of the most this world allows */
