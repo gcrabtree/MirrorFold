@@ -4,6 +4,7 @@ import { selMusic } from "./choose.js";
 import { clock } from "./clock.js";
 import { showControl } from "./controls.js";
 import { songStep } from "./song.js";
+import { formStep } from "./songform.js";
 import { $, calm, errBox, gl, isTouch, toast } from "./dom.js";
 import { wakeHud } from "./input.js";
 import { startBuilt, stopBuilt } from "./music.js";
@@ -169,6 +170,7 @@ export function readMusic(dt){
     soundChanged=detectChange(dt,en,(rt+0.5*rm)/(rb+rm+rt+0.001));
   }else{for(k in bands){o=bands[k];o.p*=Math.exp(-dt*5);o.lv*=Math.exp(-dt*2);}for(k=0;k<4;k++)onsets[k]*=Math.exp(-dt*8);onsetsLive=false;}
   songStep(dt,en,live); /* how full the music is, and whether a drop has landed (js/song.js) */
+  formStep(dt,fbins,onsets,live); /* which passage of the song this is, and whether it has been heard before (js/songform.js) */
   beat=bands.b.p;level=bands.b.lv;
 }
 

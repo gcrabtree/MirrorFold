@@ -1549,5 +1549,36 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
   expect("a camera left where it is in the Tesseract is moved clear of every wall the morph brings, at the morph's own pace and three times it, and never faster than CLEAR_V", worst > 0.5 * cm.CLEAR_D && far <= cm.CLEAR_V + 1e-9 && far > 0, worst + " " + far);
 }
 
+// ---- song memory: the passages of a song are told apart, and one that comes round again is known
+{
+  const { anStart, anLook } = await import("../js/scoreanalyse.js"), { onsetStep } = await import("../js/listen.js"), sf = await import("../js/songform.js");
+  const rate = 22050, TAU = 2 * Math.PI; let sd = 7; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  // made-up music at 120 beats a minute, put through the app's own copy of the analyser. A: a bass note and a soft chord. B: the same with
+  // louder chords, a lead and hats. C: bells alone. D: A with another chord, which is not a new passage to this ear. _: silence.
+  const make = (plan, sec) => { const n = Math.floor(plan.length * sec * rate), o = new Float32Array(n); let hp = 0;
+    for (let i = 0; i < n; i++) { const t = i / rate, k = plan[Math.min(plan.length - 1, Math.floor(t / sec))], bt = t * 2 % 1, nz = rnd() * 2 - 1, bass = 0.5 * Math.sin(TAU * 55 * t) * Math.exp(-bt * 5); let x = 0;
+      const ch = (a, b, c) => Math.sin(TAU * a * t) + Math.sin(TAU * b * t) + Math.sin(TAU * c * t);
+      if (k === "A") x = bass + 0.12 * ch(220, 277, 330);
+      if (k === "D") x = bass + 0.13 * ch(196, 247, 294);
+      if (k === "B") x = bass + 0.25 * (ch(220, 277, 330) + 0.7 * Math.sin(TAU * 880 * t) + 0.5 * Math.sin(TAU * 1760 * t)) + 0.3 * (nz - hp) * Math.exp(-(t * 8 % 1) * 14);
+      if (k === "C") x = 0.2 * Math.sin(TAU * 1320 * t) * Math.exp(-(t * 4 % 1) * 6) + 0.15 * Math.sin(TAU * 1980 * t) * Math.exp(-bt * 3);
+      hp = nz; o[i] = 0.6 * x; }
+    return o; };
+  const hear = (plan, sec) => { const S = anStart(make(plan, sec), rate), f = sf.makeSongForm(), on = new Float32Array(4), was = new Uint8Array(512), ev = []; let k0 = -2;
+    for (let i = 0; i < S.n; i++) { anLook(S, Math.floor(i * rate / 60)); if (i) onsetStep(S.bins, was, on, 1 / 60); else was.set(S.bins);
+      const o = f(1 / 60, S.bins, on, true); if (o.event || (o.kind !== k0 && o.kind >= 0)) ev.push({ t: i / 60, kind: o.kind, event: o.event }); k0 = o.kind; }
+    return ev; };
+  const a = hear("ABABCB", 16), kinds = a.map(e => e.kind).join(), evs = a.map(e => e.event).join();
+  expect("a verse, a chorus, the verse, the chorus, a bridge, the chorus: three kinds of passage, and each return is known for the kind it is", kinds === "0,1,0,1,2,1" && evs === "0,1,2,2,1,2", kinds + " / " + evs);
+  expect("a passage is named within ten seconds of beginning, and never before it has begun", a.every((e, i) => e.t >= 16 * i && e.t < 16 * i + 10), a.map(e => e.t.toFixed(1)).join());
+  expect("music that stays the same is one passage, and so is the same playing with another chord", hear("AAAA", 16).length === 1 && hear("ADAD", 16).length === 1);
+  const g = hear("AB_AB", 16);
+  expect("silence between two songs forgets the first: its passages are new again in the second, under numbers not used before", g.map(e => e.kind).join() === "0,1,2,3" && g.map(e => e.event).join() === "0,1,0,1", JSON.stringify(g.map(e => [e.kind, e.event])));
+  { const f = sf.makeSongForm(), bins = new Uint8Array(512), on = new Float32Array(4), ids = new Set(); let ev = 0, back = 0, gap = 99, since = 99;
+    for (let i = 0; i < 60 * 400; i++) { const q = Math.floor(i / 60 / 9) * 7 % 10; for (let b = 0; b < 512; b++) bins[b] = b >= sf.SF_EDGES[q] && b < sf.SF_EDGES[q + 2] ? 240 : 60; // a new sound every nine seconds, ten in all, each loud in its own part of the spectrum
+      const o = f(1 / 60, bins, on, true); since += 1 / 60; if (o.event) { ev++; if (o.event === 2) back++; gap = Math.min(gap, since); since = 0; } if (o.kind >= 0) ids.add(o.kind); }
+    expect("however often the sound changes, a passage is never named sooner than SF_MIN after the last, and of ten kinds in turn the ninth before is forgotten (SF_KINDS)", ev > 30 && back === 0 && gap >= sf.SF_MIN - 0.1 && ids.size > 30, ev + " " + back + " " + gap + " " + ids.size); }
+}
+
 console.log(failed ? failed + " failed" : "all passed");
 process.exit(failed ? 1 : 0);

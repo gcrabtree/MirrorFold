@@ -1,12 +1,12 @@
 /* Journey: templates and sets, their storage, the clocks that say when to change something, and the autopilot. */
 import { danceFit, danceStyle, setDanceStyle } from "./dance.js";
 import { MV_STYLES } from "./moves.js";
-import { cam, norm } from "./camera.js";
+import { cam, camSquare, norm } from "./camera.js";
 import { requestWorld, scene, selJT, setLook, setMirrors, setMotion, setOverlay, setInside, setMix, setPacking, setPulse } from "./choose.js";
 import { PACKINGS, packing, pkDeep, pkMix, pkWave } from "./packing.js";
-import { clock } from "./clock.js";
+import { clock, morphValue } from "./clock.js";
 import { setSurface } from "./controls.js";
-import { $, toast } from "./dom.js";
+import { $, calm, toast } from "./dom.js";
 import { deAt } from "./flight.js";
 import { FB_ALT, FB_GAP, fbH } from "./fabric.js";
 import { press, wakeHud } from "./input.js";
@@ -14,6 +14,7 @@ import { landH, landKind, landMode, lhead, lpos, setLand, setLandKind } from "./
 import { LK } from "./landscapes.js";
 import { liveAudio, soundChanged } from "./listen.js";
 import { heard } from "./song.js";
+import { form } from "./songform.js";
 import { tgGuest } from "./together.js";
 import { lapOn } from "./lap.js";
 import { doorOpen, doorOwed, doorsOn } from "./doors.js";
@@ -232,9 +233,78 @@ export function autopilot(fr){
   }
 }
 
+/* Song memory. The song's passages are told apart and known again by js/songform.js. While a passage plays, what
+   is showing is kept under its kind's number: the kinds in REC_KINDS, and where the camera is. When a kind of
+   passage comes back, what was showing the last time is brought back, so the chorus is the same place each time;
+   when a kind not heard before begins, the world's change falls due, so each part of a song has a place of its own.
+   Only what the template in use chooses by chance is brought back, and only from what that template allows. It is
+   kept for as long as the song is remembered and written nowhere. */
+export const REC_KINDS=["world","palette","mirrors","motion","filter","overlay","surface"];
+export const REC_WAIT=8;   /* a world is not changed for a passage sooner than this after it last changed (20 with reduced motion) */
+export const REC_TRY=6;    /* seconds for which a change that could not begin (a transition was running) is tried again */
+export let recallOn=true;  /* Song memory is on */
+const rec={seen:{},n:0,want:-1,left:0};
+export function setRecall(on){
+  recallOn=!!on;press($("bRecall"),recallOn);$("bRecall").textContent="Song memory "+(recallOn?"on":"off");
+  rec.seen={};rec.n=0;rec.want=-1;
+  try{localStorage.setItem("mirrorfold-recall",recallOn?"1":"0")}catch(_){}
+}
+/* What is showing now, to be brought back later. */
+export function recKeep(){
+  var s={},i;
+  for(i=0;i<REC_KINDS.length;i++)s[REC_KINDS[i]]=jCur(REC_KINDS[i]);
+  s.pk=jCur("packing")+jCur("pulse")+jCur("shapes")+jCur("inside")+jCur("land");
+  s.pos=cam.pos.slice();s.F=cam.F.slice();s.Up=cam.Up.slice();s.hand=cam.hand;
+  return s;
+}
+/* Put the camera where it was, if that place is in the open now: the same world set out the same way, and (where
+   the world can say) no wall where the camera would be. Otherwise it stays where the change of world put it. */
+function recPlace(s){
+  var w=scene.world;
+  if(w.id!==s.world||w.pack||w.flat||w.sheet||pkDeep(w)||s.pk!==jCur("packing")+jCur("pulse")+jCur("shapes")+jCur("inside")+jCur("land"))return;
+  if(!w.volume&&!(w.de(s.pos[0],s.pos[1],s.pos[2],morphValue())>0.05))return;
+  cam.pos=s.pos.slice();cam.F=s.F.slice();cam.Up=s.Up.slice();cam.hand=s.hand;cam.vel=[0,0,0];camSquare();
+}
+/* Bring back what was showing. False means a transition is running and it should be tried again. */
+export function recBring(s){
+  var todo=[],hid=false,i,k,now;
+  for(i=0;i<REC_KINDS.length;i++){
+    k=REC_KINDS[i];
+    if(jt[k].mode!=="random"||jPool(k,jt[k]).indexOf(s[k])<0)continue;
+    if(k==="world"&&s[k]!==jCur(k)&&J.world.t<(calm?20:REC_WAIT))continue;
+    if(s[k]===jCur(k)){jReset(k);continue;} /* it is showing already: it is left to show for a while */
+    todo.push(k);if(k==="mirrors"||k==="surface")hid=true;
+  }
+  if(!todo.length)return true;
+  now=function(){todo.forEach(function(k){if(k!=="world")jApply(k,s[k],true);jMade[k]=s[k];jReset(k);});};
+  if(todo[0]==="world"){
+    if(tr.warpDir!==0||doorOwed())return false;
+    requestWorld(jIndex("world",s.world),false,function(){now();recPlace(s);});jLast="world";
+    return true;
+  }
+  if(hid)return warpLater(now); /* mirrors and surfaces change the whole picture at once, so behind a transition */
+  now();return true;
+}
+/* A step of Journey: keep what is showing for the passage that is playing, and act when a passage begins. */
+function recStep(dt){
+  if(!recallOn||jOver!==undefined||tgGuest()||!liveAudio()){rec.want=-1;return;}
+  if(form.event===2&&rec.seen[form.kind]){rec.want=form.kind;rec.left=REC_TRY;}
+  if(form.event===1&&jt.world.mode==="random"&&J.world.t>Math.max(10,jt.world.every*0.25))J.world.t=J.world.next+1; /* a new kind of passage: a new place, by Journey's own choice */
+  if(rec.want>=0){
+    rec.left-=dt;
+    if(recBring(rec.seen[rec.want])||rec.left<=0)rec.want=-1;
+    return;
+  }
+  if(form.kind>=0&&tr.warpDir===0&&form.age>1){ /* not while the picture is between two things, nor in a passage's first moment, when what shows may still be the last passage's */
+    if(!rec.seen[form.kind]&&++rec.n>24){rec.seen={};rec.n=1;} /* numbers are never used twice, so old ones are let go in the end */
+    rec.seen[form.kind]=recKeep();
+  }
+}
+
 /* Run Journey's clocks: move on through a set, and change whatever the template says is due. */
 export function stepJourney(dt){
   for(var jk in J)J[jk].t+=dt;
+  recStep(dt);
   /* The world has changed, however it came about: its clock starts again from the arrival. A doorway is asked for long
      before it is gone through, and without this the next one could open a few seconds into the new world. */
   if(scene.world.id!==jWas){if(jWas){jFrom=jWas;jReset("world");}jWas=scene.world.id;}
@@ -326,6 +396,11 @@ jt=BUILTIN_T[0],jset=null;
 fillJT();
 selJT.addEventListener("change",function(){selectJourney(this.value);wakeHud();if(journey&&jHeld())toast(jHeld())});
 try{if(localStorage.getItem("mirrorfold-move")==="drift")jMove="drift"}catch(_){}
+try{setRecall(localStorage.getItem("mirrorfold-recall")!=="0")}catch(_){setRecall(true)}
+$("bRecall").addEventListener("click",function(){
+  setRecall(!recallOn);
+  toast(recallOn?"Journey brings back what was showing when a part of the song comes round again":"Journey takes no notice of the song's parts");wakeHud();
+});
 $("bJMove").textContent="Movement "+jMove;
 $("bJMove").addEventListener("click",function(){
   setJMove(jMove==="travel"?"drift":"travel");
@@ -337,7 +412,7 @@ $("advForget").addEventListener("click",function(){var n=tasteCount();tasteClear
 }
 
 /* for the test tools and the browser console: every name in this file; the ones that can change have a getter and a setter */
-export const __dbg={J_SELDOM, jHeld, jUse, jMade, jOverNow, get HOLD_T(){return HOLD_T}, get jOver(){return jOver},set jOver(v){jOver=v}, jMore, jLess, JNAME, get jLast(){return jLast},set jLast(v){jLast=v}, get jWas(){return jWas},set jWas(v){jWas=v}, get jFrom(){return jFrom},set jFrom(v){jFrom=v}, jtReset, MODE_LABEL, catOf, normT, normS, store, adopt, saveStore, allT, allS,
+export const __dbg={REC_KINDS, REC_WAIT, REC_TRY, recall:rec, setRecall, recKeep, recPlace, recBring, recStep, get recallOn(){return recallOn}, J_SELDOM, jHeld, jUse, jMade, jOverNow, get HOLD_T(){return HOLD_T}, get jOver(){return jOver},set jOver(v){jOver=v}, jMore, jLess, JNAME, get jLast(){return jLast},set jLast(v){jLast=v}, get jWas(){return jWas},set jWas(v){jWas=v}, get jFrom(){return jFrom},set jFrom(v){jFrom=v}, jtReset, MODE_LABEL, catOf, normT, normS, store, adopt, saveStore, allT, allS,
   findT, findS, jCur, jNone, jIndex, jApply, jPool, jPick, applyTemplate, advanceSet,
   selectJourney, fillJT, setJMove, setJourney, autopilot, stepJourney, J, jReset, jResetAll, get jt(){return jt},set jt(v){jt=v},
   get journey(){return journey},set journey(v){journey=v}, get jMove(){return jMove},set jMove(v){jMove=v}, get CATS(){return CATS},set CATS(v){CATS=v}, get BUILTIN_T(){return BUILTIN_T},set BUILTIN_T(v){BUILTIN_T=v}, get BUILTIN_S(){return BUILTIN_S},set BUILTIN_S(v){BUILTIN_S=v}, get jset(){return jset},set jset(v){jset=v}};
