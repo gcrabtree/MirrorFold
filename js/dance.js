@@ -62,6 +62,7 @@ const A=new Array(MV_N),B=new Array(MV_N),J=new Array(MV_N),S=new Array(MV_N),fl
 const crowd=[];              /* the figures: {rt, ri, mv, mir, u0, pmv, pmir, pu0, bl, next, tx, tz, p, b, mem, fa, sp, pfa, a, im, ic, idir, iface, itf, iph, iw}: the routine and how far through it; the move, whether it is faced the other way and the beat it began on; the same for the move before, and how far the figure has gone over from it; the beat to change on; how far the figure has travelled from its place; the pose; the body; where the elbows were; which way it is turned for this move and was for the last; how much it is dancing; and for when it is not, whether it walks, the seconds until it chooses again, which way it walks, the way it faces now and wants to, how far through its steps it is and how much it is walking */
 const slots=[],taken=[];
 const st={actC:20,zm:0,zc:15,zt:0,zx:0,zy:0,zk:0.3,want:0,wc:0,gate:0,side:1,q:0,sn:0,c0:0,l0:0,bd:0,spin:0,lit:0,grp:0,byeC:0,pairC:8,lvl:0.6,lead:-1,per:0.5,pk:0.06,pm:0.06,amp:0,asp:1.78,u:0,du:0,pa:0,sure:0,kick:0,snap:0,en:0,hype:0,jump:-1,kind:0,phrase:0}; /* the strongest pulse of the bass and of the mids in the last few seconds; how much the figures are dancing, 0 to 1 (figures newly set up begin with it, so that changing from one overlay of figures to another does not stop the dance); how wide the picture is for 1 tall (danceFill says); the count of beats and this frame's step of it; how much pulse there has been lately; how sure the beat is; the kick as the figures feel it; how much they dance; how long since a drop; how far through a jump (in beats, -1 for none); which overlay they were set up for; how many times the chorus line has changed its dance; and for the party (the first fourteen): how many are wanted on the floor, the seconds until that is chosen again and until the next one comes or goes, which side the last came from, how long there has been nothing to dance to, how many have ever come (a figure's own number), what the manners and heads are counted from, how far down the ball is (0 to 1), how far it has turned, how bright its lights are, how many groups have left and the seconds until the next does */
+const stem={t:[0,0,0,0],f:[0,0,0,0],k:[0,0,0,0]}; /* for each of the four parts of the sound: how far its count is ahead of the count all dance to (in beats, -0.75 to 0.75), whether it has a beat of its own to follow, and its hits as a body feels them */
 let tick=null,bank=null,act=null,zf=null; /* the clocks; what the party is doing together (a conga line, a circle, a crowd surf) and which figure the nearer view is on */
 
 function ease(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x);}
@@ -261,21 +262,22 @@ export function makeBeatClock(){
 /* Four of those clocks, one for each part of the spectrum that listen.js's onsets gives, and one count of beats kept
    by whichever is surest. In much dance music the bass rolls on and the beat is in the hi-hats; in other music it is
    the other way about; so no one part can be relied on. Each frame it is given the seconds passed and the four
-   onsets, and gives back {u, per, du, sure, lead, hit}: as a clock does, with which part leads (0 low to 3 high) and
-   hit, that part's onset measured against its strongest of the last few seconds (0 to 1). Each part is measured so
+   onsets, and gives back {u, per, du, sure, lead, hit, r, h}: as a clock does, with which part leads (0 low to 3 high),
+   hit, that part's onset measured against its strongest of the last few seconds (0 to 1), and for the figures that
+   follow a part of their own (partStep), r, what each of the four clocks gave, and h, each part's hit. Each part is measured so
    against itself, so it does not matter how loud it is. The lead changes when another part has lain better over
    itself for most of a second, or at once if the lead has lost the beat and another has it; the count then goes
    over to the new lead's a little each frame, never backward. */
 export function makeBeatBank(){
   var ck=[makeBeatClock(),makeBeatClock(),makeBeatClock(),makeBeatClock()],pk=[DN_FAINT2,DN_FAINT2,DN_FAINT2,DN_FAINT2],r=[null,null,null,null],lead=0,hold=0,u=0,
-    out={u:0,per:0.5,du:0,sure:0,conf:0,lead:0,hit:0};
+    out={u:0,per:0.5,du:0,sure:0,conf:0,lead:0,hit:0,r:r,h:[0,0,0,0]};
   return function(dt,on){
     var k,best=0,e,du,L;
     for(k=0;k<4;k++){pk[k]=Math.max(DN_FAINT2,pk[k]*Math.exp(-dt/2.5),on[k]||0);r[k]=ck[k](dt,(on[k]||0)/pk[k]);if(r[k].conf>r[best].conf)best=k;}
     if(best!==lead&&(r[best].conf>r[lead].conf+0.08||(r[lead].sure<0.4&&r[best].sure>0.7))){hold+=dt;if(hold>0.8||(r[lead].sure<0.4&&r[best].sure>0.7)){lead=best;hold=0;}}else hold=0;
     L=r[lead];e=u-L.u;e-=Math.round(e);
     du=Math.max(0.2*dt/L.per,L.du-e*Math.min(1,dt*2.5));u+=du;
-    out.u=u;out.per=L.per;out.du=du;out.sure=L.sure;out.conf=L.conf;out.lead=lead;out.hit=(on[lead]||0)/pk[lead];
+    out.u=u;out.per=L.per;out.du=du;out.sure=L.sure;out.conf=L.conf;out.lead=lead;out.hit=(on[lead]||0)/pk[lead];for(k=0;k<4;k++)out.h[k]=(on[k]||0)/pk[k];
     return out;
   };
 }
@@ -524,7 +526,7 @@ function homes(kind,n){
 /* A new figure: its manner, its routine, its own place h as homes gives it, its number, the beat it is made on and how
    many beats later than the others it first changes its move. */
 function figure(kind,ch,r,h,id,now,lag){
-  return {pb:null,cw:null,out:0,ux:0,uz:0,of:0,act:0,ak:0,ai:0,ap:0,aw:0,sh:0,rs:0,ax:0,az:0,af:0,sty:"",ent:0,side:0,bye:-1,bw:0,grp:0,gx:0,gz:0,slot:-1,sn:0,ch:ch,hg:pickHead(ch,Math.random()),hgn:now+4+4*Math.floor(3*Math.random()),hv:[0,0,0],pw:-1,pu:0,hy:0,hk:0,hyR:0,hyc:2*Math.random(),pch:0,wv:0,sd:Math.random()<0.5?-1:1,mo:0,bk:0,ex:pickFace(ch,Math.random()),et:3+7*Math.random(),fw:0.34,fc:0.5,fl:0,fh:0,fo:0,rel:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],dw:0,go:false,a:st.amp,g:1,ph:0,gp:0,as:1,wx:0,wz:0,vx:0,vz:0,fa:kind===2?0:(Math.random()-0.5)*1.6,sp:0,pfa:0,im:0,ic:3*Math.random(),ix:0,iz:0,iface:0,itf:(Math.random()-0.5)*3,iph:0,iw:0,
+  return {pb:null,cw:null,out:0,ux:0,uz:0,of:0,act:0,ak:0,ai:0,ap:0,aw:0,sh:0,rs:0,ax:0,az:0,af:0,sty:"",ent:0,side:0,bye:-1,bw:0,grp:0,gx:0,gz:0,slot:-1,sn:0,ch:ch,hg:pickHead(ch,Math.random()),hgn:now+4+4*Math.floor(3*Math.random()),hv:[0,0,0],pw:-1,pu:0,off:0,sw:0,hy:0,hk:0,hyR:0,hyc:2*Math.random(),pch:0,wv:0,sd:Math.random()<0.5?-1:1,mo:0,bk:0,ex:pickFace(ch,Math.random()),et:3+7*Math.random(),fw:0.34,fc:0.5,fl:0,fh:0,fo:0,rel:[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],dw:0,go:false,a:st.amp,g:1,ph:0,gp:0,as:1,wx:0,wz:0,vx:0,vz:0,fa:kind===2?0:(Math.random()-0.5)*1.6,sp:0,pfa:0,im:0,ic:3*Math.random(),ix:0,iz:0,iface:0,itf:(Math.random()-0.5)*3,iph:0,iw:0,
       hf:h[0],hz:h[1],hc:h[2],id:id,
       rt:r,ri:0,mv:r.mv[0],mir:kind!==2&&r.mir[0],u0:now,pmv:0,pmir:false,pu0:now,bl:1,next:now+4+lag,tx:0,tz:0,p:MV_REST.slice(),b:danceBody(MV_REST,[]),mem:[0,0,0,0,0,0]};
 }
@@ -779,6 +781,31 @@ function nextMove(d,i,now,e,fresh){
   d.next=now+Math.max(4,m.len);
   if(st.kind===2&&i>0){k=crowd[0];d.g=k.g;d.ph=k.ph;d.gp=k.gp;d.as=k.as;d.wx=k.wx;d.wz=k.wz;d.fa=k.fa;d.sp=k.sp;d.go=k.go;}else carry(d,m); /* the chorus line carries a move as its first figure does */
 }
+/* Each figure of a crowd follows one part of the sound (the low, the middle, the high or the top: its number says
+   which, so a quarter of a floor each). The count all dance to is the surest part's. A figure whose own part has a
+   steady beat of the same length, but falling elsewhere (hi-hats between the kicks, say), dances that far ahead of
+   or behind the others, and its knees, head and mouth give to its own part's hits and not the bass's; when the
+   parts come to fall together, or its part loses the beat, it comes back to the others. This works out the four
+   parts each frame: b is what the bank gave, or nothing where there are no onsets. How far ahead a part is, is
+   followed round the beat and only brought back inside -0.75 to 0.75, so that a part half a beat off does not
+   flicker between half ahead and half behind. */
+export const DN_PART=0.25;  /* a figure goes over to its part's count, or back, by no more than this share of the count's own step: it is never seen to hurry */
+export const DN_APART=0.06; /* a part whose beat is this share longer or shorter than the lead's is not followed: it would drift round */
+function partStep(dt,b,slow){
+  var k,e,h;
+  for(k=0;k<4;k++){
+    stem.f[k]=0;h=0;
+    if(b&&!slow){
+      h=0.7*b.h[k];
+      if(k!==b.lead&&b.r[k].sure>0.7&&b.sure>0.7&&Math.abs(b.r[k].per/b.per-1)<DN_APART){
+        stem.f[k]=1;
+        e=b.r[k].u-b.u-stem.t[k];e-=Math.round(e);stem.t[k]+=e;
+        if(stem.t[k]>0.75)stem.t[k]-=1;else if(stem.t[k]<-0.75)stem.t[k]+=1;
+      }
+    }
+    stem.k[k]+=(h-stem.k[k])*Math.min(1,dt*(h>stem.k[k]?30:7));
+  }
+}
 /* One step for the figures: dt seconds, with bt the bass's pulse and mp the mids', level how full the music is (0 to 1),
    drop true in the frame a drop lands, changed true when the sound has just changed greatly, slow for less motion, and
    time the app's clock, which the standing figures breathe by. real is the seconds that really passed, where dt has
@@ -795,7 +822,8 @@ export function danceStep(dt,bt,mp,level,drop,changed,slow,time,real,on){
      that. Each pulse is measured here against the strongest of the last few seconds (st.pk, st.pm, never less than
      DN_FAINT), and that is what the count of beats hears and what says there is sound at all. */
   st.pk=Math.max(DN_FAINT,st.pk*Math.exp(-real/2.5),bt);st.pm=Math.max(DN_FAINT,st.pm*Math.exp(-real/2.5),mp);
-  var bn=bt/st.pk,mn=mp/st.pm,b=on?bank(real,on):tick(real,bn),hit=on?b.hit:0,du=b.du*(slow?0.5:1),go,amp,e,i,j,d,k,w,now,m,v,beat,far,F=front(st.kind,st.asp),dx,dz,n;
+  var bn=bt/st.pk,mn=mp/st.pm,b=on?bank(real,on):tick(real,bn),hit=on?b.hit:0,du=b.du*(slow?0.5:1),go,amp,e,i,j,d,k,w,now,m,v,beat,far,F=front(st.kind,st.asp),dx,dz,n,uu,kd;
+  partStep(dt,on?b:null,slow);
   st.u+=du;st.du=du;now=Math.floor(st.u);
   st.lead=on?b.lead:-1;
   st.pa+=(Math.max(bn,0.6*mn,hit)-st.pa)*Math.min(1,dt);
@@ -810,7 +838,6 @@ export function danceStep(dt,bt,mp,level,drop,changed,slow,time,real,on){
   e=st.en*(1+0.4*st.hype);amp=st.amp=ease(e/0.4)*(slow?0.6:1); /* standing or dancing, with a short way between: half a move is not a move */
   if(st.jump>=0){st.jump+=du;if(st.jump>DN_JUMP)st.jump=-1;}
   st.snap+=(mp-st.snap)*Math.min(1,dt*(mp>st.snap?30:9)); /* and the mids, which the arms flick to */
-  beat=0.3*(0.5+0.5*Math.cos(6.2831853*st.u))+2.4*st.kick; /* how far into the beat's give the figures are: a little by the count, mostly by the kick itself */
   st.lvl=level;
   /* In a crowd, every so often two who stand near each other dance together for eight to sixteen beats: they turn to
      face each other, and from the next move the second does what the first does, as in a mirror. */
@@ -835,22 +862,30 @@ export function danceStep(dt,bt,mp,level,drop,changed,slow,time,real,on){
     if(d.bl>=1&&(now>=d.next||changed||(st.jump<0&&d.late))){nextMove(d,i,now,d.act===3?Math.max(e,1.2):e,changed||d.late||d.fresh||(st.kind===2&&crowd[0].rt!==d.rt&&i>0));d.late=false;d.fresh=false;}
     if(st.jump>=0)d.late=true;
     m=MOVES[d.mv];
-    movePose(m,st.u-d.u0,A);A[2]+=moveBob(m)*beat*d.ch.bob;A[9]+=1.5*moveBob(m)*st.kick*d.ch.bob;A[11]+=6*moveBob(m)*st.kick*d.ch.bob;
+    /* its own part of the sound (see partStep): followed only in a crowd, by a figure that is dancing by itself (no
+       partner, no part in what they do together, not leaving, no jump). d.off is how far its count is from
+       everyone's, gone toward a little each frame, and d.sw how far its give is its own part's. */
+    k=st.kind>=3&&stem.f[d.id&3]&&d.pw<0&&!d.act&&d.ent!==2&&st.jump<0;
+    w=(k?stem.t[d.id&3]:0)-d.off;d.off+=Math.max(-DN_PART*du,Math.min(DN_PART*du,w));
+    d.sw+=((k?1:0)-d.sw)*Math.min(1,dt*2);
+    uu=st.u+d.off;kd=st.kick+(stem.k[d.id&3]-st.kick)*d.sw;
+    beat=0.3*(0.5+0.5*Math.cos(6.2831853*uu))+2.4*kd; /* how far into the beat's give the figure is: a little by the count, mostly by the kick itself */
+    movePose(m,uu-d.u0,A);A[2]+=moveBob(m)*beat*d.ch.bob;A[9]+=1.5*moveBob(m)*kd*d.ch.bob;A[11]+=6*moveBob(m)*kd*d.ch.bob;
     if(d.mir)flipPose(A);
     if(d.pw>=0&&(st.u>=d.pu||amp<0.3||!crowd[d.pw]||crowd[d.pw].pw!==i)){d.pw=-1;d.fresh=true;} /* the dance together is over: each goes back to a routine of its own */
     if(st.kind===2&&i>0)d.fa=crowd[0].fa;
     else if(d.pw>=0){k=crowd[d.pw];w=turnTo(d.fa,Math.atan2(homeX(k,F)+k.tx-homeX(d,F)-d.tx,d.hz+d.tz-k.hz-k.tz)-A[4]);d.fa+=Math.max(-1.2*du,Math.min(1.2*du,w));} /* it comes round to face its partner */
     else if(d.go)d.fa-=Math.max(-1.2*du,Math.min(1.2*du,d.fa));else d.fa+=d.sp*du*d.a;
     A[4]+=d.fa;
-    groove(A,st.u,d,st.kick,st.snap);
+    groove(A,uu,d,kd,st.snap);
     /* the head keeps time too (DN_HEADS): a new way of doing so every eight or sixteen beats, gone over to gradually.
        The nod and the tip go into the pose, so the head itself moves on the neck; the turn is kept for the shader. */
     if(now>=d.hgn){d.hg=pickHead(d.ch,Math.random());d.hgn=now+(Math.random()<0.5?8:16);}
-    DN_HEADS[d.hg].f(st.u,SP3);w=Math.min(1,dt*4);v=0.6+0.4*Math.min(1.3,d.ch.bob);
+    DN_HEADS[d.hg].f(uu,SP3);w=Math.min(1,dt*4);v=0.6+0.4*Math.min(1.3,d.ch.bob);
     for(j=0;j<3;j++)d.hv[j]+=(SP3[j]*v-d.hv[j])*w;
     A[11]+=Math.tan(d.hv[1]);A[10]+=Math.tan(d.hv[2]);
     if(d.bl<1){
-      movePose(MOVES[d.pmv],st.u-d.pu0,B);B[2]+=moveBob(MOVES[d.pmv])*beat*d.ch.bob;if(d.pmir)flipPose(B);B[4]+=d.pfa;
+      movePose(MOVES[d.pmv],uu-d.pu0,B);B[2]+=moveBob(MOVES[d.pmv])*beat*d.ch.bob;if(d.pmir)flipPose(B);B[4]+=d.pfa;
       /* the turn between the two is kept going the way it was going (d.cw): one of them may be spinning, and the short way round would then change sides part way over */
       k=ease(d.bl);w=d.cw=d.cw===null?turnTo(B[4],A[4]):d.cw+turnTo(d.cw,A[4]-B[4]);for(j=0;j<MV_N;j++)A[j]=B[j]+(A[j]-B[j])*k;A[4]=B[4]+w*k;
       d.bl=Math.min(1,d.bl+du/(m.down||MOVES[d.pmv].down?2:1)); /* a beat to go from one move to the next, and two to get down onto the floor or up from it */
@@ -870,7 +905,7 @@ export function danceStep(dt,bt,mp,level,drop,changed,slow,time,real,on){
       if(!d.ap){far=0;n=Math.hypot(d.ax-homeX(d,F)-dx,d.az-d.hz-dz);w=Math.min(1,1.4*dt/Math.max(1e-6,n));d.ox=dx+(d.ax-homeX(d,F)-dx)*w;d.oz=dz+(d.az-d.hz-dz)*w;} /* at 1.4 figure heights a second at most */
     }
     d.a+=((far?0:amp)-d.a)*Math.min(1,dt*2.5);
-    v=moveGo(m,st.u-d.u0)*(d.mir?-1:1)*d.a;k=Math.min(1,dt*2);
+    v=moveGo(m,uu-d.u0)*(d.mir?-1:1)*d.a;k=Math.min(1,dt*2);
     if(v){w=v>0?RM[1]-d.tx:d.tx-RM[0];v*=Math.max(0,Math.min(1,w/Math.max(0.3,0.5*(RM[1]-RM[0]))));d.tx+=v*du;d.vx-=d.vx*k;d.vz-=d.vz*k;}
     else{
       dx=d.wx-d.tx;dz=d.wz-d.tz;n=Math.sqrt(dx*dx+dz*dz);
@@ -916,7 +951,7 @@ export function danceStep(dt,bt,mp,level,drop,changed,slow,time,real,on){
     else d.pb=new Array(51);
     for(j=0;j<51;j++)d.pb[j]=d.b[j];
     /* the face: the mouth opens with the kick, the more the livelier the figure, and the eyes shut for a moment every few seconds */
-    w=Math.min(1,st.kick*1.6)*d.a*Math.min(1,0.25+0.6*d.ch.bob);
+    w=Math.min(1,kd*1.6)*d.a*Math.min(1,0.25+0.6*d.ch.bob);
     if(d.ent===2&&d.bye===2)w=Math.max(w,d.bw*(Math.sin(time*0.8+2.1*d.sn)>-0.3?0.3+0.3*Math.sin(time*8.5+3*d.sn):0)); /* talking: the mouth goes for a few seconds, and rests while another talks */
     d.mo+=(w-d.mo)*Math.min(1,dt*(w>d.mo?20:6));
     w=time*0.21+0.37*d.id;w=w-Math.floor(w)<0.035?1:0;d.bk+=(w-d.bk)*Math.min(1,dt*25);
@@ -955,7 +990,7 @@ export function danceStep(dt,bt,mp,level,drop,changed,slow,time,real,on){
 /* For Stats: what the figures hear and what they are doing about it, in a line, or "" with no figures chosen. */
 export function danceSays(){
   if(!st.kind)return "";
-  return "dancers: "+Math.round(100*st.amp)+"% dancing, beat "+Math.round(100*st.sure)+"% sure at "+Math.round(60/Math.max(0.1,st.per))+" a minute"+(st.lead<0?"":" by the "+["low","middle","high","top"][st.lead]+" of the sound")+", sound "+Math.round(100*Math.min(1,st.pa/0.12))+"%, bass pulse "+st.pk.toFixed(2);
+  return "dancers: "+Math.round(100*st.amp)+"% dancing, beat "+Math.round(100*st.sure)+"% sure at "+Math.round(60/Math.max(0.1,st.per))+" a minute"+(st.lead<0?"":" by the "+["low","middle","high","top"][st.lead]+" of the sound")+", sound "+Math.round(100*Math.min(1,st.pa/0.12))+"%, bass pulse "+st.pk.toFixed(2)+(st.kind>=3?", "+crowd.filter(function(d){return d.sw>0.5}).length+" following a part of their own":"");
 }
 /* A step of the frame: the count of beats is kept whatever is chosen, so that figures chosen later are in time at once. */
 export function stepDance(fr){
@@ -1018,5 +1053,5 @@ tick=makeBeatClock();bank=makeBeatBank();
 /* for the test tools and the browser console: every name in this file; the ones that can change have a getter and a setter */
 export const __dbg={DN_CAP, DN_NEARER, DN_RING, startAct, endAct, get danceAct(){return act}, get danceZoom(){return zf},set danceZoom(v){zf=v},
   DN_LEAST, DN_LINGER, DN_OFF, DN_BYES, dnB, setDanceRoom, get dnRoom(){return dnRoom},
-  DN_HEADS, pickHead, DN_FIT, styleFit, danceFit, DN_MAX, DN_MANNERS, DN_LOOKS, DN_FACES, pickFace, DN_HIP, DN_SPINE, DN_HEAD, DN_NECK, DN_SHO, DN_HIPW, DN_ARM, DN_FORE, DN_CLEAR, DN_BACK, DN_LEG, DN_FOOT, DN_STANCE, DN_NEAR, DN_EYE, DN_FAST, DN_SLOW, DN_SIZE, DN_DEEP, DN_UP, DN_FLOOR, DN_DRIFT, DN_FAINT, DN_RATE, DN_SURE0, DN_SURE1, DN_FAINT2, makeBeatBank, get danceBank(){return bank},set danceBank(v){bank=v}, danceSays, DN_QUICK, DN_TOP, DN_JUMP, DN_STEP, DN_WALK, DN_TURN, dnU, danceBody, danceFlat, makeBeatClock, pickMove, moveTier, makeRoutine, setDanceStyle, get danceStyle(){return danceStyle},
+  DN_HEADS, pickHead, DN_FIT, styleFit, danceFit, DN_MAX, DN_MANNERS, DN_LOOKS, DN_FACES, pickFace, DN_HIP, DN_SPINE, DN_HEAD, DN_NECK, DN_SHO, DN_HIPW, DN_ARM, DN_FORE, DN_CLEAR, DN_BACK, DN_LEG, DN_FOOT, DN_STANCE, DN_NEAR, DN_EYE, DN_FAST, DN_SLOW, DN_SIZE, DN_DEEP, DN_UP, DN_FLOOR, DN_DRIFT, DN_FAINT, DN_RATE, DN_SURE0, DN_SURE1, DN_FAINT2, DN_PART, DN_APART, partStep, dancePart:stem, makeBeatBank, get danceBank(){return bank},set danceBank(v){bank=v}, danceSays, DN_QUICK, DN_TOP, DN_JUMP, DN_STEP, DN_WALK, DN_TURN, dnU, danceBody, danceFlat, makeBeatClock, pickMove, moveTier, makeRoutine, setDanceStyle, get danceStyle(){return danceStyle},
   danceKind, danceStep, stepDance, danceSpots, danceFill, crowd, danceSt:st, get danceTick(){return tick},set danceTick(v){tick=v}};

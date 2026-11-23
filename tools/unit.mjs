@@ -530,6 +530,19 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
   const { WORLDS } = await import("../js/worlds.js"), { PALETTES } = await import("../js/palettes.js");
   const { MOTIONS, LOOKS, OVERLAYS, FX, SURFACES, mirrors } = await import("../js/state.js"), land = await import("../js/landscapes.js");
   land.init(); // the list of landscapes is made at start-up, and needs no page
+  { // the tide: the land's water follows the low end of the sound, slowly, and the camera's floor follows the water
+    const ld = await import("../js/land.js"), T = ld.__dbg, fr = { dt: 1 / 60, lv: 1 }; let n = 0, top = 0, was = 0;
+    const f0 = ld.landFloor(412, 300), flat = [];
+    while (T.tide < 0.99 && n < 60 * 600) { ld.stepTide(fr); top = Math.max(top, T.tide - was); was = T.tide; n++; }
+    expect("a full low end brings the tide up, never the whole way in under TIDE_SECS, and by no more than a frame's share of that each frame", n / 60 >= ld.TIDE_SECS && n / 60 < 30 && top <= fr.dt / ld.TIDE_SECS + 1e-12, n / 60 + " " + top);
+    expect("the water stands the landscape's own tide above its level at the top, and the camera's floor is never under it", Math.abs(ld.tideLevel() - T.tide * land.LK[0].tide) < 1e-12 && ld.landFloor(412, 300) >= Math.max(f0, land.LK[0].water + ld.tideLevel()) - 1e-12 && [0, 1, 2, 4].every(k => land.LK[k].tide > 0 && land.LK[k].tide <= 0.08) && !land.LK[3].tide, ld.tideLevel());
+    fr.lv = ld.TIDE_LO; for (n = 0; n < 60 * 60; n++) ld.stepTide(fr);
+    expect("a low end at TIDE_LO or under, or no sound, lets it down again", T.tide < 0.001, T.tide);
+    fr.lv = 0.5 * (ld.TIDE_LO + ld.TIDE_HI); for (n = 0; n < 60 * 60; n++) ld.stepTide(fr); const half = T.tide;
+    T.tideOn = false; for (n = 0; n < 60 * 60; n++) ld.stepTide(fr);
+    expect("half way between TIDE_LO and TIDE_HI it stands half way up, and with the tide turned off it goes down whatever the sound", Math.abs(half - 0.5) < 0.01 && T.tide < 0.001, half + " " + T.tide); T.tideOn = true; T.tide = 0;
+    const cs = land.LK[4].src(), as = land.landSrc(0);
+    expect("every landscape's shader takes the water's height as uTide: the height fields as WATER, the city as a plane in its streets, and the script hands it over", as.includes("#define WATER (WATER0+uTide)") && cs.includes("uniform float uTide;") && cs.includes("(uTide-ro.y)/rd.y") && T.LAND_U.includes("uTide")); }
   const want = [].concat(WORLDS.map(w => thumbName("world", w.id)), PALETTES.map(p => thumbName("palette", p.name)), MOTIONS.map(m => thumbName("motion", m.name)),
     LOOKS.map(f => thumbName("filter", f.name)), OVERLAYS.map(o => thumbName("overlay", o.name)), mirrors.map(m => thumbName("mirrors", m)),
     FX.map(f => thumbName("fx", f.name)), SURFACES.map(f => thumbName("surface", f.name)), land.LK.map(k => thumbName("land", k.id)),
@@ -1059,6 +1072,27 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
       expect("a beat that is only in the top of the sound, under a bass that only wavers, is danced to, at its own speed, led by the top", sum / cnt > 0.95 && Object.keys(lead).join() === "3" && Math.abs(dn.danceSt.per - 0.438) < 0.01 && /by the top of the sound/.test(dn.danceSays()), sum / cnt + " " + Object.keys(lead) + " " + dn.danceSt.per + " | " + dn.danceSays());
       on4.fill(0); was.fill(0); bins.fill(100); ls.onsetStep(bins, was, on4, dt); const up = Array.from(on4); bins.fill(100); ls.onsetStep(bins, was, on4, dt);
       expect("an onset is how much the bins of its part rose since the last frame, and dies away when they stop rising", up.every(v => Math.abs(v - 100 / 255) < 1e-6) && Array.from(on4).every((v, k) => v < up[k] && v > 0.8 * up[k]), up.join(" ")); prev = null; }
+    { // each figure of a crowd follows a part of the sound: a kick on the beat in the low, a hat between the beats in the top, and then the hat on the beat too
+      const on4 = new Float32Array(4), per = 0.5, sp = new Map(); let tt = 0, top = 0, apart = [], own = 0, sd = 5; const noise = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+      sel.ovi = OVERLAYS.findIndex(v => v.dance === 1); dn.stepDance({ dt, bt: 0, mp: 0 }); sel.ovi = OVERLAYS.findIndex(v => v.dance === 3); dn.stepDance({ dt, bt: 0, mp: 0 });
+      dn.danceBank = dn.makeBeatBank(); dn.danceSt.pairC = 1e9; // nobody takes a partner here: a figure with one keeps to everyone's count
+      const go = (secs, hatAt, f) => { for (let n = 0; n < secs * 60; n++, tt += dt) {
+        on4[0] = 0.3 * Math.exp(-8 * (tt % per)); on4[3] = 0.2 * Math.exp(-8 * ((tt + hatAt * per) % per)); on4[1] = on4[2] = 0.002 * noise();
+        dn.danceStep(dt, on4[0], 0, 0.7, false, false, false, tt, dt, on4);
+        for (const d of dn.crowd) { const w = sp.get(d); if (w) for (k = 0; k < 51; k++) top = Math.max(top, Math.abs(d.b[k] - w[k]) * 60); sp.set(d, d.b.slice()); }
+        if (f) f(); } };
+      const parts = new Set(dn.crowd.map(d => d.id & 3)), low = dn.crowd.filter(d => (d.id & 3) === 0), hat = dn.crowd.filter(d => (d.id & 3) === 3), mid = dn.crowd.filter(d => (d.id & 3) === 1 || (d.id & 3) === 2);
+      go(30, 0.5); const ld = dn.danceSt.lead, lead = ld === 0 ? low : hat, other = ld === 0 ? hat : low;
+      apart = other.map(d => Math.abs(d.off)); own = other.filter(d => d.sw > 0.9).length; const says = dn.danceSays();
+      expect("a crowd has figures for all four parts of the sound", parts.size === 4 && low.length > 0 && hat.length > 0 && mid.length > 0, [...parts].join());
+      expect("with the kick on the beat and the hat between, the figures of the part that does not lead dance half a beat from the rest, giving to their own part's hits, and Stats says how many", (ld === 0 || ld === 3) && apart.every(v => v > 0.4 && v < 0.6) && own === other.length && lead.every(d => Math.abs(d.off) < 0.02 && d.sw < 0.05) && says.includes(other.length + " following a part of their own"), ld + " " + apart.join(" ") + " | " + says);
+      expect("a figure whose part has no beat of its own keeps to everyone's count", mid.every(d => Math.abs(d.off) < 0.02 && d.sw < 0.05), mid.map(d => d.off).join(" "));
+      let back = 1e9, worst = 0; go(30, 0, () => { worst = Math.max(...dn.crowd.map(d => Math.abs(d.off))); if (worst < 0.05 && back > 1e8) back = tt; });
+      expect("when the hat comes to fall on the beat they all come together again", worst < 0.05 && back < 60, worst + " at " + back);
+      const d1 = other[0]; let step = 0, o0 = d1.off; go(20, 0.5, () => { step = Math.max(step, Math.abs(d1.off - o0) / Math.max(1e-9, dn.danceSt.du)); o0 = d1.off; });
+      expect("a figure goes over to its part's count by no more than a quarter of the count's own step, and no joint goes faster than seven figure heights a second for it", step <= dn.DN_PART + 1e-9 && top < 7, step + " " + top);
+      on4.fill(0); for (let n = 0; n < 600; n++, tt += dt) dn.danceStep(dt, hit(tt, 0.47), 0, 0.8, false, false, false, tt, dt);
+      expect("and with no onsets to hear by, nobody follows a part", dn.crowd.every(d => Math.abs(d.off) < 0.02 && d.sw < 0.05), dn.crowd.map(d => d.off).join(" ")); dn.danceSt.pairC = 8; prev = null; }
     { // changing from one overlay of figures to another while the music plays does not stop the dance
       dn.danceTick = dn.makeBeatClock(); let tt = 0, low = 1; const go = (kd, secs) => { sel.ovi = OVERLAYS.findIndex(v => v.dance === kd); for (let n = 0; n < secs * 60; n++, tt += dt) { dn.stepDance({ dt, bt: hit(tt, 0.47), mp: 0 }); if (secs < 9) low = Math.min(low, ...dn.crowd.map(d => d.a)); } };
       go(1, 10); go(2, 3); go(3, 3); go(1, 3); go(2, 3);

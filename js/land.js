@@ -23,13 +23,32 @@ export function landLayer(){
 }
 export function landMixed(){if(!tC)tC=target(tA.w,tA.h);return tC;}
 export let landMode=0, landKind=0, landTint=0, landFx=0, pLand=null, pMix=null;
+/* The tide. The water of a landscape stands higher the fuller the low end of the sound is: tide is how far up it is
+   (0 the landscape's own level, 1 its highest, which is LK's "tide" above that), and tideLevel() that in the land's
+   units, which the shader is handed as uTide and landFloor adds, so that the two agree and the camera stays above
+   it. It rises and falls slowly: by a third of what is left each second, and never the whole way in under
+   TIDE_SECS. With no sound it goes back down. */
+export const TIDE_LO=0.25,TIDE_HI=0.75; /* the level of the low end (fr.lv) at which the water begins to rise, and at which it is highest */
+export const TIDE_SECS=6;
+export let tide=0, tideOn=true;
+let tideFix=-1; /* for the test tools: a height (0 to 1) to hold the water at, or -1 */
+export function tideLevel(){return tide*(LK[landKind].tide||0);}
+export function stepTide(fr){
+  var want=tideFix>=0?tideFix:tideOn?Math.max(0,Math.min(1,(fr.lv-TIDE_LO)/(TIDE_HI-TIDE_LO))):0,d=(want-tide)*Math.min(1,fr.dt/3),top=fr.dt/TIDE_SECS;
+  if(tideFix>=0){tide=want;return;}
+  tide=Math.max(0,Math.min(1,tide+Math.max(-top,Math.min(top,d))));
+}
+export function setTide(on){
+  tideOn=!!on;$("bLandTide").textContent=tideOn?"Tide rises with the bass":"No tide";$("bLandTide").setAttribute("aria-pressed",tideOn?"true":"false");
+  try{localStorage.setItem("mirrorfold-tide",tideOn?"1":"0");}catch(e){}
+}
 let pLandPre=null, landTex=null;
 
 /* the land laid over the world. In the VR viewer the land's fourth number is 0 for no land and, from a half up, land with
    its depth in the upper half; the picture that leaves here carries the depth of whichever is seen, as the world's does. */
 const FS_MIX="precision highp float;varying vec2 v;uniform sampler2D uT,uL;uniform float uVr;void main(){vec4 L=texture2D(uL,v),T=texture2D(uT,v);"+
   "if(uVr>0.5){float k=smoothstep(0.2,0.3,L.a);gl_FragColor=vec4(mix(T.rgb,L.rgb,k),mix(T.a,max(L.a-0.5,0.0)*2.0,k));}else gl_FragColor=vec4(mix(T.rgb,L.rgb,L.a),1.0);}";
-const LAND_U=["uX","uRes","uTime","uPos","uCam","uFov","uSeg","uSpin","uSky","uSkyT","uSun","uSunCol","uCi","uCf","uLi","uLf","uDa","uDb","uPa","uPb","uPc","uPd","uHue","uTint","uN","uPre","uPreRes","uK","uVr","uLn"];
+const LAND_U=["uX","uRes","uTime","uPos","uCam","uFov","uSeg","uSpin","uSky","uSkyT","uSun","uSunCol","uCi","uCf","uLi","uLf","uDa","uDb","uPa","uPb","uPc","uPd","uHue","uTint","uN","uPre","uPreRes","uK","uVr","uLn","uTide"];
 /* the table of random numbers, made the same way every time */
 const LTAB=new Uint8Array(65536);
 export function landHash(ix,iy){return LTAB[(ix&255)+256*(iy&255)]/255;}
@@ -47,7 +66,7 @@ export function landH(x,z,N){
   }
   return LK[landKind].shape(a);
 }
-export function landFloor(x,z){return LK[landKind].h?0:Math.max(landH(x,z,6),LK[landKind].water);}
+export function landFloor(x,z){return LK[landKind].h?tideLevel():Math.max(landH(x,z,6),LK[landKind].water+tideLevel());} /* the ground, or the water where that is higher */
 const LAYERS=[[240,0],[100,1],[160,1],[30,1],[230,0],[320,1]];
 const pLandK=[];
 const pLandJ=[]; /* landscapes started ahead of need and not yet finished */
@@ -129,7 +148,7 @@ export function landPass(dst,over,fov,hue){
     gl.uniform2fv(U.uCi,ci);gl.uniform2fv(U.uCf,cf);gl.uniform2fv(U.uLi,li);gl.uniform2fv(U.uLf,lf);
     gl.uniform4f(U.uDa,Math.floor(da[0]),Math.floor(da[1]),da[0]%1,da[1]%1);gl.uniform4f(U.uDb,Math.floor(db[0]),Math.floor(db[1]),db[0]%1,db[1]%1);
     setPal(U);
-    gl.uniform1f(U.uHue,hue);gl.uniform1f(U.uTint,landTint);
+    gl.uniform1f(U.uHue,hue);gl.uniform1f(U.uTint,landTint);gl.uniform1f(U.uTide,tideLevel());
     gl.uniform3fv(U.uSun,LK[landKind].sun);gl.uniform3fv(U.uSunCol,LK[landKind].sunCol);
     gl.uniform4f(U.uVr,stereo?1:0,L.off,L.tan,landEye);gl.uniform3f(U.uLn,L.k1,L.k2,L.cy); /* VR viewer: the same lens numbers as the worlds get (see drawScene), for this picture's size, and half the eye spacing */
     gl.uniform1i(U.uX,7);gl.uniform1i(U.uN,4);gl.uniform1i(U.uPre,5);gl.uniform1i(U.uSkyT,6);gl.uniform2f(U.uPreRes,pw,ph);gl.uniform1f(U.uK,8);
@@ -145,13 +164,13 @@ export function setLand(mode){
   landMode=mode;
   if(mode)lpos[1]=Math.max(lpos[1],landFloor(lpos[0],lpos[2])+landClear);
   $("bLand").textContent=["Land off","Land alone","Land over world"][mode];
-  $("bLandKind").hidden=$("bLandTint").hidden=!mode;$("bLandFx").hidden=mode!==2;
+  $("bLandKind").hidden=$("bLandTint").hidden=!mode;$("bLandFx").hidden=mode!==2;$("bLandTide").hidden=!mode||!LK[landKind].tide;
 }
 export function setLandKind(k){ /* each landscape's shader is compiled the first time it is chosen */
   var was=landKind;landKind=k;
   if(landMode&&!landBuild()){landKind=was;landBuild();toast("That landscape does not work on this device.");}
   if(landMode)lpos[1]=Math.max(lpos[1],landFloor(lpos[0],lpos[2])+landClear);
-  $("bLandKind").textContent=LK[landKind].name;
+  $("bLandKind").textContent=LK[landKind].name;$("bLandTide").hidden=!landMode||!LK[landKind].tide;
 }
 export function setLandTint(k){landTint=k;$("bLandTint").textContent=["Land colours natural","Palette on sky and light","Palette on everything"][k];}
 export function setLandFx(k){landFx=k;$("bLandFx").textContent=["Effects on everything","Effects on the sky","Effects on the land"][k];}
@@ -185,11 +204,14 @@ export function moveLand(fr){
 export function init(){
 (function(){var sd=20261113,i;for(i=0;i<65536;i++){sd=(Math.imul(sd,1664525)+1013904223)>>>0;LTAB[i]=sd>>>24;}})(); /* the grids things are scattered on: trees, trees, bushes, boulders, rocks, scree */
  /* which landscape (an entry in LK); 0 off, 1 alone, 2 over the world; palette on nothing, sky and light, everything; effects on everything, sky, land */
+var t=null;try{t=localStorage.getItem("mirrorfold-tide");}catch(e){}
+setTide(t!=="0");
+$("bLandTide").addEventListener("click",function(){setTide(!tideOn);});
 
 }
 
 /* for the test tools and the browser console: every name in this file; the ones that can change have a getter and a setter */
-export const __dbg={landStep, landClimb, landFreeTargets, landLayer, landMixed, FS_MIX, LAND_U, LTAB, landHash, landH, landFloor,
+export const __dbg={TIDE_LO, TIDE_HI, TIDE_SECS, tideLevel, stepTide, setTide, get tide(){return tide},set tide(v){tide=v}, get tideOn(){return tideOn},set tideOn(v){tideOn=v}, get tideFix(){return tideFix},set tideFix(v){tideFix=v}, landStep, landClimb, landFreeTargets, landLayer, landMixed, FS_MIX, LAND_U, LTAB, landHash, landH, landFloor,
   LAYERS, pLandK, pLandJ, landJobs, landStart, landReady, landFinish, lpos, lvel, lhead, landXTab, landBuild, LP_CI, LP_CF, LP_LI,
   LP_LF, landPass, setLand, setLandKind, setLandTint, setLandFx, moveLand, get tL(){return tL},set tL(v){tL=v}, get tC(){return tC},set tC(v){tC=v}, get tLP(){return tLP},set tLP(v){tLP=v},
   get landEye(){return landEye},set landEye(v){landEye=v}, get landClear(){return landClear},set landClear(v){landClear=v}, get landMode(){return landMode},set landMode(v){landMode=v}, get landKind(){return landKind},set landKind(v){landKind=v}, get landTint(){return landTint},set landTint(v){landTint=v}, get landFx(){return landFx},set landFx(v){landFx=v}, get pLand(){return pLand},set pLand(v){pLand=v}, get pMix(){return pMix},set pMix(v){pMix=v}, get pLandPre(){return pLandPre},set pLandPre(v){pLandPre=v}, get landTex(){return landTex},set landTex(v){landTex=v}};

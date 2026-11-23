@@ -19,7 +19,7 @@ import { studioFrame } from "./studio.js";
 import { wakeHud } from "./input.js";
 import { stepZoom } from "./zoom.js";
 import { autopilot, jMove, journey, stepJourney } from "./journey.js";
-import { landMode, moveLand } from "./land.js";
+import { landMode, moveLand, stepTide } from "./land.js";
 import { lapClock, lapFrame, lapOn, lapShot } from "./lap.js";
 import { stepRibbons } from "./ribbons.js";
 import { stepDance } from "./dance.js";
@@ -135,7 +135,10 @@ export function frame(now){
   lapFrame(notes); /* a loop being flown puts the camera on its path (js/lap.js) */
   keepAbove(notes); /* over the Fabric the camera is kept above the cloth, which rises under it as a wave passes */
   stepDoor(notes); /* a doorway: opened, closed, and gone through (js/doors.js) */
-  if(landMode)moveLand(notes);
+  if(landMode){
+    if(!still&&!lapOn())stepTide(notes); /* the land's water rises and falls with the low end of the sound; it stands where it is while the picture is held or a loop is flown */
+    moveLand(notes);
+  }
   stepOrb(notes);
   sparkFrame(notes);stepSpark(notes);
   stepFlits(notes);

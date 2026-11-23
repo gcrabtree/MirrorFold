@@ -64,7 +64,7 @@ function planetExtra(x,y,z){ /* the same in JavaScript, so the camera can be kep
    the head of the land shader (the lens, the mirrors, the noise), the sky, and the tail of main. Both are mirrors: over a
    world they show the last frame of it, so for them the world is drawn whole, not only where the land leaves it showing. */
 function landOwn(body,cols,hit){
-  return LAND_T.slice(0,LAND_T.indexOf("@SHAPE")).join("\n").replace("@CONST","const float FREQ="+LFREQ.toFixed(4)+";")+"\n"+[
+  return LAND_T.slice(0,LAND_T.indexOf("@SHAPE")).join("\n").replace("@CONST","uniform float uTide;\nconst float FREQ="+LFREQ.toFixed(4)+";")+"\n"+[
 "float fbm(vec2 p){float a=0.0,b=0.5;for(int i=0;i<4;i++){a+=b*noise(p);b*=0.5;p=mat2(2.0,1.0,-1.0,2.0)*p;}return a;}",
 ALPS_SKY,
 "vec3 haze(vec3 col,float t,vec3 rd){",
@@ -221,8 +221,18 @@ function citySrc(){return landOwn([
 "  return haze(col,t,rd);",
 "}"].join("\n"),EARTH_COLS.replace("gHaze=vec3(0.60,0.73,0.92)","gHaze=vec3(0.66,0.72,0.82)"),[
 "  vec3 cro=vec3(uCf[0].x*4.0,ro.y*S,uCf[0].y*4.0);",
-"  float tc=trace(cro,rd,72.0);",
-"  if(tc>-0.5){t=tc/S;col=shade(cro+rd*tc,rd,t);}",
+"  float tc=trace(cro,rd,72.0),tw=(uTide>0.0002&&rd.y<0.0)?(uTide-ro.y)/rd.y:-1.0;",
+"  if(tw>0.0&&(tc<-0.5||tw<tc/S)){", /* the tide is in the streets: what lies under the water seen through it, and the buildings and the sky mirrored on it */
+"    vec3 P=cro+rd*tw*S,under=tc>-0.5?shade(cro+rd*tc,rd,tc/S):vec3(0.03);",
+"    vec2 g=vec2(noise(P.xz*64.0+uTime*vec2(0.5,0.3))-0.5,noise(P.xz*64.0+vec2(31.0,17.0)-uTime*vec2(0.4,0.6))-0.5);", /* 64 to a block, so the ripples are the same in every square of the table */
+"    vec3 n=normalize(vec3(g.x*0.05,1.0,g.y*0.05)),rr=reflect(rd,n);rr.y=abs(rr.y)+0.001;",
+"    float fr=0.05+0.95*pow(1.0-max(dot(-rd,n),0.0),5.0),thru=exp(-70.0*(tc>-0.5?tc/S-tw:1.0));", /* shallow water shows the road through it */
+"    vec3 body=vec3(0.03,0.09,0.10)*(0.5+0.5*gSun);",
+"    if(uTint>1.5)body=mix(body,pal(uHue+0.8)*dot(body,vec3(1.0)),0.8);",
+"    float t2=trace(P+vec3(0.0,0.0005,0.0),rr,24.0);",
+"    vec3 seen=t2>-0.5?shade(P+rr*t2,rr,tw+t2/S):haze(mirrorOf(rr),40.0*(1.0-smoothstep(0.0,0.12,rr.y)),rr);",
+"    t=tw;col=haze(mix(body,under,thru)*(1.0-fr)+seen*fr,t,rd);",
+"  }else if(tc>-0.5){t=tc/S;col=shade(cro+rd*tc,rd,t);}",
 "  else if(tc<-1.5){t=72.0/S;col=haze(vec3(0.2),t,rd);}"].join("\n"));}
 /* the same blocks in JavaScript: the height of the building at a place (for steering round the tall ones) and the
    distance to it (for keeping the camera out). Both in ordinary units. */
@@ -246,7 +256,7 @@ function cityExtra(x,y,z){
 }
 export function landSrc(k){
   var K=LK[k],g=K.gl,f=function(v){return v.toFixed(4)};
-  g.CONST="const float FREQ="+f(LFREQ)+",WATER="+f(K.water)+",HMAX="+f(K.hmax)+",FLUTE="+f(K.flute)+","+K.defs+";\nconst int SHN="+(K.shn||36)+";\n"+K.wat+(K.extra?"\n#define EXTRAS":"");
+  g.CONST="uniform float uTide;\n#define WATER (WATER0+uTide)\nconst float FREQ="+f(LFREQ)+",WATER0="+f(K.water)+",HMAX="+f(K.hmax)+",FLUTE="+f(K.flute)+","+K.defs+";\nconst int SHN="+(K.shn||36)+";\n"+K.wat+(K.extra?"\n#define EXTRAS":"");
   return LAND_T.map(function(l){return l.charAt(0)==="@"?g[l.slice(1)]:l}).join("\n");
 }
 
@@ -490,18 +500,18 @@ var PLANET_SHAPES=ALPS_SHAPES.replace('  return broad>0.5?0.5*sqrt(max(1.0-d*d,0
 CITY_S=4*LFREQ;
 /* The landscapes. Each has the level of its water, the greatest height a ray need climb to, how much the fine layers are turned down on cliffs, its shape in JavaScript (which must match "shape" in its shader text), and the pieces of shader. */
 LK=[
-  {id:"alps",name:"Land is the Alps",water:0.085,hmax:2.6,flute:0.25,defs:"TREE=0.7200,SNOW=1.0500,BROAD=0.82,TSC=1.0",
+  {id:"alps",name:"Land is the Alps",water:0.085,tide:0.07,hmax:2.6,flute:0.25,defs:"TREE=0.7200,SNOW=1.0500,BROAD=0.82,TSC=1.0",
    wat:"const vec3 WSHAL=vec3(0.10,0.42,0.40),WDEEP=vec3(0.015,0.11,0.18),WGLOW=vec3(0.0),WFOAM=vec3(0.85,0.90,0.92);",
    sun:[0.654,0.485,0.580],sunCol:[1.0,0.93,0.80],extra:null,
    shape:function(a){return 1.5*Math.pow(Math.max(a-0.22,0),1.35)},
    gl:{SHAPE:ALPS_SHAPE,EXTRA:"",SKY:ALPS_SKY,ZONE:ALPS_ZONE,SHAPES:ALPS_SHAPES,GROUND:ALPS_GROUND,XCOL:"",COLS:ALPS_COLS}},
-  {id:"canyon",name:"Land is canyon country",water:0.0,hmax:2.1,flute:0.6,defs:"BROAD=0.25,TSC=0.6",
+  {id:"canyon",name:"Land is canyon country",water:0.0,tide:0.06,hmax:2.1,flute:0.6,defs:"BROAD=0.25,TSC=0.6",
    wat:"const vec3 WSHAL=vec3(0.16,0.30,0.20),WDEEP=vec3(0.04,0.15,0.13),WGLOW=vec3(0.0),WFOAM=vec3(0.80,0.74,0.62);",
    sun:[0.654,0.485,0.580],sunCol:[1.0,0.90,0.74],extra:canyonExtra,xcell:canyonCell,
    shape:CANYON_SHAPE.js,
    gl:{SHAPE:CANYON_SHAPE.gl,EXTRA:CANYON_EXTRA,SKY:ALPS_SKY,ZONE:CANYON_ZONE,SHAPES:ALPS_SHAPES,GROUND:CANYON_GROUND,XCOL:CANYON_XCOL,
        COLS:"  gTop=vec3(0.10,0.30,0.74);gLow=vec3(0.80,0.80,0.84);gSun=uSunCol;gHaze=vec3(0.80,0.72,0.66);gAmb=vec3(0.24,0.27,0.38);"}},
-  {id:"planet",name:"Land is a strange planet",water:0.02,hmax:3.9,flute:0.25,shn:22,defs:"BROAD=0.55,TSC=1.3",
+  {id:"planet",name:"Land is a strange planet",water:0.02,tide:0.06,hmax:3.9,flute:0.25,shn:22,defs:"BROAD=0.55,TSC=1.3",
    wat:"const vec3 WSHAL=vec3(0.05,0.50,0.55),WDEEP=vec3(0.25,0.03,0.38),WGLOW=vec3(0.02,0.20,0.18),WFOAM=vec3(0.60,1.00,0.92);",
    sun:[0.80,0.30,0.52],sunCol:[0.86,0.90,1.0],extra:planetExtra,xcell:planetCell,
    shape:planetShape,
@@ -509,7 +519,7 @@ LK=[
        COLS:"  gTop=vec3(0.012,0.008,0.06);gLow=vec3(0.07,0.20,0.27);gSun=uSunCol;gHaze=vec3(0.17,0.15,0.34);gAmb=vec3(0.20,0.15,0.34);"}},
   /* the two below have their own shaders (src), are level underfoot (h gives the height used for steering), and are mirrors */
   {id:"ball",name:"Land is a steel ball",water:0,sun:[0.654,0.485,0.580],sunCol:[1.0,0.95,0.86],extra:null,src:ballSrc,mirror:true,h:function(){return 0}},
-  {id:"city",name:"Land is a city",water:0,sun:[0.654,0.485,0.580],sunCol:[1.0,0.93,0.80],extra:cityExtra,src:citySrc,mirror:true,h:cityH}
+  {id:"city",name:"Land is a city",water:0,tide:0.02,sun:[0.654,0.485,0.580],sunCol:[1.0,0.93,0.80],extra:cityExtra,src:citySrc,mirror:true,h:cityH}
 ];
 }
 
