@@ -17,6 +17,7 @@ import { packing, pkD, pkDeep, pkMix, pkP, pkPer } from "./packing.js";
 const mc=[0,0,0,0];
 export const W_RATE=0.2,W_TURN=3.9269908;
 const TS_W=1.0,TS_N=3,TS_KEEP=3;
+const HB_R=0.073,HB_M=0.015,HB_S=0.15,HB_W=11.25; /* Hilbert: a pipe's radius to a cell of 1, what the morph adds, the swellings' share, and the colour (its entry says why these) */
 export function wTick(turnT,morphT){
   mc[0]=md(W_RATE*turnT,6.2831853);mc[1]=Math.sin(.13*morphT);mc[2]=Math.sin(.17*morphT+1);mc[3]=Math.sin(.23*morphT+2);
 }
@@ -1737,6 +1738,77 @@ export const WORLDS=[
  "  return 0.9*T*(1.0-r2)/(1.0+r*T);",
  "}"],
  de:function(x,y,z,m){return hyD(x,y,z,m);}},
+/* Hilbert: a line that fills space. One pipe goes through every cell of a grid once, by Hilbert's rule: a cube is cut
+   into eight, the line visits the eight one after another, each beside the last, and inside each the same is done
+   again, turned so that the ends meet. The line comes into a cube at one corner and leaves at the next one along x,
+   which is where the cube beside it begins, so it never ends. It is drawn at three depths of the rule at once, a
+   thick pipe through cells of 2, a thinner one through cells of 1 and the thinnest through cells of a half: they are
+   the same line drawn more and more finely, so each goes along with the last, winding about it, and none ever touches
+   another. A place is brought down into its own cell one cut at a time (a mirror across the middle of x, since the
+   line's second half is its first run backward, then one of four quarters), carrying where along the line the cell
+   comes (A and B) and which walls the line comes in and goes out by (I and O, pointing out through them). In its cell
+   the line is straight or a quarter ring, so the distance is exact; what is in the cells round about is no nearer
+   than each wall the line does not use, and half a cell less the pipe beyond it. The colour is the place along the
+   line, HB_W to the cube of 8, so the scene's moving bands run along the pipes. HB_W takes the shapes' colour round the
+   palette a whole number of times (9) and the bands 42.97, so neither shows a join where one cube's line meets the
+   next's; the bands' own tint, and the wood, dots, marble, wire and cells surfaces, do step a little at that one place.
+   The morph moves swellings along the pipes, and thickens the thick one as it thins the thinnest. */
+{id:"hilbert",name:"Hilbert",hue:.55,fog:.12,maxd:22,speed:.9,start:[2.9,1.9,3.9],
+ period:function(){return [8,8,8]},
+ glsl:[
+ "#define HB_R "+HB_R.toFixed(4),"#define HB_M "+HB_M.toFixed(4),"#define HB_S "+HB_S.toFixed(4),"#define HB_W "+HB_W.toFixed(4),
+ "float hbF;",
+ "float hbL(vec3 q,vec3 I,vec3 O){", /* from the middle of a cell of 1, how far to the line through it; hbF is how far along it, 0 to 1 */
+ "  if(dot(I,O)<-0.5){float u=dot(q,O);hbF=0.5+u;return length(q-u*O);}",
+ "  vec3 a=q-0.5*(I+O);float i=-dot(a,I);float o=-dot(a,O);",
+ "  hbF=atan(i,max(o,1e-6))*0.63661977;",
+ "  return length(vec2(length(vec2(i,o))-0.5,length(a+i*I+o*O)));",
+ "}",
+ "float map(vec3 p){",
+ "  vec3 v=fract(p/8.0);vec3 I=vec3(-1.0,0.0,0.0);vec3 O=vec3(1.0,0.0,0.0);",
+ "  float A=0.0;float B=1.0;float s=8.0;float d=1e5;float n=2.0;orb=vec4(0.0);",
+ "  for(int l=0;l<4;l++){",
+ "    if(v.x>0.5){v.x=1.0-v.x;vec3 t=I;I=vec3(-O.x,O.yz);O=vec3(-t.x,t.yz);A+=B;B=-B;}",
+ "    float yh=v.y>0.5?1.0:0.0;float zh=v.z>0.5?1.0:0.0;vec3 w=2.0*v-vec3(0.0,yh,zh);B*=0.125;s*=0.5;n*=8.0;",
+ "    if(yh+zh<0.5){v=w.zxy;I=I.zxy;O=vec3(1.0,0.0,0.0);}",
+ "    else if(yh<0.5){v=w.yzx;I=vec3(0.0,-1.0,0.0);O=vec3(1.0,0.0,0.0);A+=B;}",
+ "    else if(zh>0.5){v=w.yzx;I=vec3(-1.0,0.0,0.0);O=vec3(0.0,-1.0,0.0);A+=2.0*B;}",
+ "    else{v=vec3(w.x,1.0-w.yz);I=vec3(0.0,0.0,-1.0);O=vec3(1.0,0.0,0.0);A+=3.0*B;}",
+ "    if(l>0){",
+ "      float k=float(l)-1.0;float r=HB_R+HB_M*(1.0-k)*uM;vec3 q=v-0.5;",
+ "      float e=hbL(q,I,O);float g=A+B*hbF;",
+ "      e-=r*(1.0+HB_S*sin(6.2831853*fract(n*0.125*g)+2.5*uM));",
+ "      vec3 a=1.0-q+2.0*(max(I,0.0)+max(O,0.0));vec3 b=1.0+q+2.0*(max(-I,0.0)+max(-O,0.0));a=min(a,b);",
+ "      e*=s;if(e<d){d=e;orb=vec4(0.6*k,0.1*k,0.22*k,HB_W*g);}",
+ "      d=min(d,s*(min(a.x,min(a.y,a.z))-r*(1.0+HB_S)));",
+ "    }",
+ "  }",
+ "  return 0.9*d;",
+ "}"],
+ de:function(x,y,z,m){
+  var a=fr(x/8),b=fr(y/8),c=fr(z/8),Ix=-1,Iy=0,Iz=0,Ox=1,Oy=0,Oz=0,A=0,B=1,s=8,d=1e5,n=2,t,X,Y,Z,yh,zh;
+  for(var l=0;l<4;l++){
+    if(a>.5){a=1-a;t=Ix;Ix=-Ox;Ox=-t;t=Iy;Iy=Oy;Oy=t;t=Iz;Iz=Oz;Oz=t;A+=B;B=-B;}
+    yh=b>.5?1:0;zh=c>.5?1:0;X=2*a;Y=2*b-yh;Z=2*c-zh;B*=.125;s*=.5;n*=8;
+    if(!yh&&!zh){a=Z;b=X;c=Y;t=Ix;Ix=Iz;Iz=Iy;Iy=t;Ox=1;Oy=Oz=0;}
+    else if(!yh){a=Y;b=Z;c=X;Ix=Iz=0;Iy=-1;Ox=1;Oy=Oz=0;A+=B;}
+    else if(zh){a=Y;b=Z;c=X;Ix=-1;Iy=Iz=0;Oy=-1;Ox=Oz=0;A+=2*B;}
+    else{a=X;b=1-Y;c=1-Z;Ix=Iy=0;Iz=-1;Ox=1;Oy=Oz=0;A+=3*B;}
+    if(l>0){
+      var r=HB_R+HB_M*(2-l)*m,qx=a-.5,qy=b-.5,qz=c-.5,e,f,u,i,o;
+      if(Ix*Ox+Iy*Oy+Iz*Oz<-.5){u=qx*Ox+qy*Oy+qz*Oz;f=.5+u;e=Math.hypot(qx-u*Ox,qy-u*Oy,qz-u*Oz);}
+      else{
+        var ax=qx-.5*(Ix+Ox),ay=qy-.5*(Iy+Oy),az=qz-.5*(Iz+Oz);
+        i=-(ax*Ix+ay*Iy+az*Iz);o=-(ax*Ox+ay*Oy+az*Oz);f=Math.atan2(i,Math.max(o,1e-6))*.63661977;
+        e=Math.hypot(Math.hypot(i,o)-.5,ax+i*Ix+o*Ox,ay+i*Iy+o*Oy,az+i*Iz+o*Oz);
+      }
+      e-=r*(1+HB_S*Math.sin(6.2831853*fr(n*.125*(A+B*f))+2.5*m));
+      u=Math.min(1-qx+(Ix>0||Ox>0?2:0),1+qx+(Ix<0||Ox<0?2:0),1-qy+(Iy>0||Oy>0?2:0),1+qy+(Iy<0||Oy<0?2:0),1-qz+(Iz>0||Oz>0?2:0),1+qz+(Iz<0||Oz<0?2:0));
+      d=Math.min(d,s*e,s*(u-r*(1+HB_S)));
+    }
+  }
+  return .9*d;
+ }},
 /* Galaxies in the dark: one to a cell at two sizes, each a flat disc lying its own way with a bright middle and two
    arms that wind outward, turning slowly, some one way and some the other. The morph winds the arms tighter. The larger ones are drawn tighter about their middles, so that the camera is seldom inside one,
    where all there is to see is its glow. A cloud world, so JavaScript has no copy of it. */
@@ -1925,4 +1997,4 @@ WORLDS.forEach(function(w){
 }
 
 /* for the test tools and the browser console: every name in this file; the ones that can change have a getter and a setter */
-export const __dbg={WORLDS, W_RATE, W_TURN, wTick, wMc, packKinds, packDe, packSrc, IN_STEP, IN_PART, inKept, setInOutNow, inShell, inDe, get inOut(){return inOut},set inOut(v){inOut=v}};
+export const __dbg={WORLDS, HB_R, HB_M, HB_S, W_RATE, W_TURN, wTick, wMc, packKinds, packDe, packSrc, IN_STEP, IN_PART, inKept, setInOutNow, inShell, inDe, get inOut(){return inOut},set inOut(v){inOut=v}};

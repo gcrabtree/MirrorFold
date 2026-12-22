@@ -1644,6 +1644,27 @@ expect("a palette with unequal waves is reported as not exact", palToSimple({ a:
   H.hyReset(); expect("the Hyperbolic world begins with the camera in the open, and its distance is the module's", hw.curved && hw.de(0, 0, 0, 0) > 0.15 && hw.de(0.1, 0.2, 0, 0.5) === H.hyD(0.1, 0.2, 0, 0.5));
 }
 
+// ---- the Hilbert world: one line through every cell, three pipes that never touch, and a distance that never goes past a surface
+{
+  const { WORLDS, __dbg: W } = await import("../js/worlds.js"), w = WORLDS.find(v => v.id === "hilbert"); let sd = 9; const rnd = () => (sd = sd * 16807 % 2147483647) / 2147483647;
+  let rep = 0, over = 0, open = 0;
+  for (let k = 0; k < 60000; k++) { const p = [8 * rnd(), 8 * rnd(), 8 * rnd()], m = 2.3 * rnd() - 1.15, d = w.de(p[0], p[1], p[2], m), u = [rnd() - 0.5, rnd() - 0.5, rnd() - 0.5], h = Math.hypot(...u);
+    rep = Math.max(rep, Math.abs(d - w.de(p[0] + 8, p[1] - 8, p[2] + 16, m))); if (d <= 0) continue; open++;
+    if (w.de(p[0] + u[0] / h * d, p[1] + u[1] / h * d, p[2] + u[2] / h * d, m) < 0) over++; }
+  expect("the Hilbert world repeats every 8, and a step as long as its distance never ends inside a pipe", rep < 1e-9 && over === 0 && open > 50000, rep + " " + over + "/" + open);
+  // the thinnest pipe, found from the distance alone: in the middle of a wall between two cells of a half, a pipe that is there is as deep as its radius and gone 0.06 to the side
+  const thin = (x, y, z, a) => { const d = w.de(x, y, z, 0); if (d > -0.027 || d < -0.04) return false;
+    for (let b = 0; b < 3; b++) if (b !== a) for (const s of [-0.06, 0.06]) { const q = [x, y, z]; q[b] += s; if (w.de(q[0], q[1], q[2], 0) <= 0) return false; } return true; };
+  const N = 16, walls = (i, j, k) => { const o = []; for (let a = 0; a < 3; a++) for (const s of [-1, 1]) { const q = [i / 2 + 0.25, j / 2 + 0.25, k / 2 + 0.25]; q[a] += 0.25 * s; if (thin(q[0], q[1], q[2], a)) o.push([a, s]); } return o; };
+  let c = [0, 0, 0], came = [0, -1], n = 0, whole = true; const been = new Set();
+  do { const o = walls(...c); been.add(c.join()); if (o.length !== 2 || !o.some(v => v[0] === came[0] && v[1] === came[1])) { whole = false; break; }
+    const g = o.find(v => v[0] !== came[0] || v[1] !== came[1]); c = c.slice(); c[g[0]] = (c[g[0]] + g[1] + N) % N; came = [g[0], -g[1]]; n++; } while (c.join() !== "0,0,0" && n < 5000);
+  expect("the Hilbert world's thinnest pipe, followed from cell to cell, goes through every one of the 4096 cells once and comes out where the next cube's begins", whole && n === 4096 && been.size === 4096, whole + " " + n + " " + been.size);
+  // how near the middle lines of two of the pipes come, for the thick with the middling, the thick with the thinnest, and the middling with the thinnest
+  const r = (k, m) => (W.HB_R + W.HB_M * (1 - k) * m) * (1 + W.HB_S) * Math.pow(2, 1 - k), near = 1 - Math.SQRT1_2;
+  expect("no two of the Hilbert world's pipes touch, at either end of the morph and with their swellings at their widest", [-1.15, 1.15].every(m => r(0, m) + r(1, m) < near && r(0, m) + r(2, m) < 0.25 && r(1, m) + r(2, m) < near / 2));
+}
+
 // ---- the garden: a plant from storage or a link is a stranger's text, and growth is slow and never goes back
 {
   const { __dbg: gd } = await import("../js/garden.js"), ids = ["julia", "lattice"], now = 1800000000;
